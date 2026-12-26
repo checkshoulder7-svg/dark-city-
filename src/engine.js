@@ -1,7 +1,7 @@
 // Nightopoly: the rules. No screen, no network. The same file runs on the phone that hosts a Wi-Fi game and on the server.
 export const PROTO = 5 // goes up whenever the board or the rules change, so phones on different versions never share a game
 // All money is in thousands: 20000 is $20M. Everything stays a multiple of 10, so it always prints cleanly.
-export const START_CASH = 20000, PAYDAY = 2500, FEE = 500, MAXP = 6, TOP = 4, TOKENS = 16
+export const START_CASH = 10000, /* the owner: "almost never see auctions". It was 20000 */ PAYDAY = 2500, FEE = 500, MAXP = 6, TOP = 4, TOKENS = 16
 export const LEVELS = ['Shops', 'Low-rise', 'Mid-rise', 'High-rise', 'Skyscraper']
 export const money = n => { const a = Math.abs(Math.round(n)), m = n < 0 ? '\u2212$' : '$'; return a < 1000 ? m + a + 'K' : m + String(Math.round(a / 10) / 100) + 'M' }
 
@@ -104,7 +104,7 @@ export const NEWS = [
 export const LEVY = 250, GRANT = 3000
 export const DESK = 14000 // how long somebody who is out has to pick the headline
 
-export const ROUNDS = [15, 25, 40, 0], CASH = [15000, 20000, 30000]
+export const ROUNDS = [15, 25, 40, 0], CASH = [10000, 15000, 20000, 30000]
 // Rent has to be asked for. A visitor can't end their turn for this long after landing, so a landlord always has a fair chance.
 export const GRACE = 2800 // how long a landlord always gets to notice, before the visitor may move on
 export const TIMES = [0, 30, 60, 120] // seconds for a whole turn
