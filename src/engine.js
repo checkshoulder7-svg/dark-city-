@@ -102,6 +102,9 @@ export const NEWS = [
   { k: 'cheap', x: 'Cranes are going cheap. Building costs half for two rounds.' }
 ]
 export const LEVY = 250, GRANT = 3000
+// A public notice: one player pays, it's printed like the news, and everybody sees it. (The owner: "make it cost like 250k. Everybody will see that one. Make it look something like a news card")
+export const NOTICE = 250, WORDS = 120, reading = x => Math.min(6500, 2600 + 35 * x.length) // what it costs, how long it may be, and how long the card stays up
+export const plain = (x, n) => [...String(x ?? '').replace(/[\u0000-\u001f\u007f\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, n).join('').trim() // what somebody typed, on one line
 export const DESK = 14000 // how long somebody who is out has to pick the headline
 
 export const ROUNDS = [15, 25, 40, 0], CASH = [10000, 15000, 20000, 30000]
@@ -121,7 +124,7 @@ const shuffled = (S, a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i-
 
 // What the recap at the end is made of: every round's standings (`hist`), and a few running totals (`tally`)
 const blank = () => ({ rent: {}, bill: null, slid: {}, held: {}, via: {}, deal: null, saved: {}, ed: {} })
-const fresh = () => ({ turn: 0, step: 'roll', dice: null, dbl: 0, lots: {}, deck: [], auction: null, dues: [], claims: [], free: 0, trades: [], round: 1, pot: 0, news: [], paper: [], desk: null, ed: null, stays: [], hist: [], tally: blank(), log: [], bt: {} })
+const fresh = () => ({ turn: 0, step: 'roll', dice: null, dbl: 0, lots: {}, deck: [], auction: null, dues: [], claims: [], free: 0, trades: [], round: 1, pot: 0, news: [], paper: [], desk: null, ed: null, stays: [], hist: [], tally: blank(), log: [], bt: {}, notices: [] })
 export const create = seed => ({ v: PROTO, phase: 'lobby', rng: seed | 0, opts: defaults(), players: [], host: null, tid: 1, seq: 0, ev: [], evMs: 0, actAt: 0, began: 0, ...fresh() })
 export const P = (S, id) => S.players.find(p => p.id === id)
 export const cur = S => S.players[S.turn]
@@ -308,7 +311,7 @@ function nextTurn(S) {
   let begin = false; do { k++; if (k >= S.players.length) { k = 0; begin = true; mark(S); S.round++ } } while (S.players[k].out)
   if (k <= S.turn && climb(S) > 1 && S.round % 5 === 1) { say(S, `Everyone\u2019s rents are now \u00d7${climb(S)}`); const stop = S.round === LASTPAY + 1; if (stop) say(S, 'No more paydays from here on'); ev(S, 'climb', { n: Math.round((climb(S) - 1) * 100), stop }) }
   if (S.opts.rounds && S.round > S.opts.rounds) { S.round = S.opts.rounds; return finish(S) }
-  S.news = S.news.filter(n => S.round <= n.till)
+  S.news = S.news.filter(n => S.round <= n.till); S.notices = (S.notices || []).filter(n => S.round <= n.till)
   if (begin && editors(S).length) { if (S.desk && S.desk.n >= 0) press(S, null, true); else openDesk(S) } // a new round, a new edition
   S.turn = k; if (S.players[k].bot) prune(S, t => t.late && t.from === S.players[k].id, true) // a computer takes back what nobody answered when its next turn comes
   else prune(S, t => t.from === S.players[k].id && S.round - (t.r ??= S.round) >= 2, 'late') // and a person's offer runs out after two rounds, or somebody could say yes to one that's long forgotten
@@ -440,6 +443,16 @@ function move(S, id, a, now) {
     d.n = a.n; if (d.by) { go(); press(S, d.by); settle(S) } return // nobody is waiting: it goes out with the next edition, and they can still change their mind
   }
   if (p.out) return 'You\u2019re out of this one.'
+
+  if (T === 'notice') {
+    const x = plain(a.x, WORDS), L = S.notices || [], last = L.find(n => n.who === id), bid = S.auction && S.auction.by === id ? S.auction.bid : 0
+    if (!x) return 'Write something first.'; if (last && now - last.at < 20000) return 'The ink on your last one is still wet. Give it a few seconds.'
+    if (S.dues.some(d => d.who === id)) return 'Pay what you owe first.'; if (p.cash - bid < NOTICE) return bid && p.cash >= NOTICE ? 'You need that money for the auction.' : `A notice costs ${$(NOTICE)}, and you have ${$(p.cash)}.`
+    const rest = Math.max(0, S.actAt + S.evMs - now), ms = reading(x); go(); S.actAt += rest; p.cash -= NOTICE; if (S.opts.pot) S.pot += NOTICE
+    S.notices = [...L.filter(n => n !== last), { id: S.tid++, who: id, x, at: now, till: S.round + 1 }].slice(-3); ev(S, 'notice', { who: id, x, n: NOTICE }); S.evMs += ms; say(S, `${p.name} puts up a notice: \u201c${x}\u201d`, id)
+    if (S.claims.length) { S.free += ms; for (const c of S.claims) if (c.due) c.due += ms } if (S.auction) S.auction.ends += ms; if (held(S) && S.desk.ends) S.desk.ends += ms // every clock waits while people read, so nobody can buy their way past a landlord or through an auction
+    return
+  }
 
   if (T === 'collect') { // the landlord speaks up
     const c = S.claims.find(c => c.to === id && (a.id === undefined || c.id === a.id)); if (!c) return 'Too late. They\u2019ve gone.'; if (S.auction) return 'Wait for the auction to finish.'

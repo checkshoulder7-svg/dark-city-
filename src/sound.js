@@ -28,7 +28,8 @@ const S = {
     const b = a.createBuffer(1, a.sampleRate * .5, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3; const s = a.createBufferSource(), q = a.createBiquadFilter(), g = a.createGain(); s.buffer = b; q.type = 'lowpass'; q.frequency.setValueAtTime(900, n); q.frequency.exponentialRampToValueAtTime(140, n + .45); g.gain.value = v * .9; s.connect(q).connect(g).connect(a.destination); s.start(n)
     for (let i = 0; i < 9; i++) tap(.35 + Math.random() * .8, .035 + Math.random() * .04, 2600 + Math.random() * 2600)
   },
-  deal: () => { note(523, 0, .15); note(659, .08, .15); note(784, .16, .25) }, win: () => [523, 659, 784, 1047].forEach((f, i) => note(f, i * .12, .4, .12, 'triangle')), out: () => { note(294, 0, .3); note(220, .2, .3); note(165, .4, .5) }, say: () => note(880, 0, .06, .06)
+  deal: () => { note(523, 0, .15); note(659, .08, .15); note(784, .16, .25) }, win: () => [523, 659, 784, 1047].forEach((f, i) => note(f, i * .12, .4, .12, 'triangle')), out: () => { note(294, 0, .3); note(220, .2, .3); note(165, .4, .5) }, say: () => note(880, 0, .06, .06),
+  mail: () => { tap(0, .32, 2900); tap(.075, .22, 2300); note(1047, .13, .4, .045); note(1397, .24, .55, .035) } // a flap, and a small bell
 }
 export const play = (n, ...a) => { if (on && S[n]) S[n](...a) }
 // Vibration has its own switch (the owner asked). Until version 19 it went with the sounds, so whoever had those off keeps it off until they say otherwise. iPhones can't do it at all, and there the switch isn't shown

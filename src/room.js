@@ -3,15 +3,20 @@
 // io = { conns(): [conn], save(data), wake(ms|null) }   conn = { id, send(obj), close(), setId(pid) }
 import * as G from './engine.js'
 
-const READ = 700, GONE = 45000, STEP = 120000, NUDGE = 20000, HALF = 432e5 // how long the table waits on somebody's turn: their connection dropped, or they switched to another app. After NUDGE the others can say "don't wait"
+const READ = 700, GONE = 45000, STEP = 120000, NUDGE = 20000, HALF = 432e5, PILE = 20 // how long the table waits on somebody's turn: their connection dropped, or they switched to another app. After NUDGE the others can say "don't wait"
 export const SAYS = ['Nice one', 'Ouch', 'Pay up', 'Deal?', 'No chance', 'Your turn!', 'Lucky!', 'Good game', 'Laughing', 'Crying', 'Angry', 'Cool', 'Fire', 'Watching', 'Hmm', 'Out cold', 'Money', 'Party', 'Thumbs up', 'Thumbs down', 'Love', 'Poop'], FACES = 8 // up to FACES a sentence, after that a face alone. The pictures are in says.js, in the same order. Versions before 12 know only the first six
 
+export const LETTER = 200 // how long a letter may be
 // Who a friend is from one game to the next, for counting wins: made from their phone's own key, which itself is never shown to anybody
 const tag = k => { let a = 0xdeadbeef, b = 0x41c6ce57; for (const c of 'nightopoly' + k) { const n = c.charCodeAt(0); a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677) } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36) }
 export class Room {
   constructor(io, data, seed) { this.io = io; if (data) data = { ...data, S: G.upgrade(data.S) }; if (data && data.S.v !== G.PROTO) data = null; // a game from version 12 or before moves to the bigger board
-    this.S = data ? data.S : G.create(seed); this.keys = data ? data.keys : {}; this.nid = data ? data.nid : 1; this.subs = data && data.subs || {}; this.pinged = data && data.pinged || {} }
-  data() { return { S: this.S, keys: this.keys, nid: this.nid, subs: this.subs, pinged: this.pinged } }
+    this.S = data ? data.S : G.create(seed); this.keys = data ? data.keys : {}; this.nid = data ? data.nid : 1; this.subs = data && data.subs || {}; this.pinged = data && data.pinged || {}; this.post = data && data.post || []; this.S.notices ||= [] }
+  data() { return { S: this.S, keys: this.keys, nid: this.nid, subs: this.subs, pinged: this.pinged, post: this.post } }
+  // Mail (the owner: "add a mail feature where you can send a message to another player"). Letters never go into S, which everybody gets: they are kept here, and each phone is only ever sent the ones its own player wrote or received
+  letters(pid) { return pid ? this.post.filter(l => l.f === pid || l.t === pid) : [] }
+  burn(pid) { this.post = this.post.filter(l => l.f !== pid && l.t !== pid) } // the seat goes to somebody else, and they have no business reading them
+  deliver(c, id) { if (c.id) c.send({ t: 'post', L: this.letters(c.id), ...(id ? { new: id } : {}) }) }
   here(pid) { return this.io.conns().some(c => c.id === pid) }
   packet(pid, now, knows = G.TOKENS) { // a phone that hasn't updated yet knows fewer pieces: it is shown one it has
     const s = G.view(this.S, pid), used = new Set(s.players.map(p => p.tk)), other = tk => { for (let i = 0; i < knows; i++) { const k = (tk + i) % knows; if (!used.has(k)) { used.add(k); return k } } return tk % knows }
@@ -24,7 +29,7 @@ export class Room {
     if (m.t === 'hi') {
       if (m.v !== G.PROTO) return c.send({ t: 'old', newer: m.v < G.PROTO })
       const key = String(m.k || '').slice(0, 40); if (key.length < 8) return
-      let pid = this.keys[key]; c.hi = m.p > 8 ? m.p | 0 : 8; c.key = key; if (m.f) c.faces = true
+      let pid = this.keys[key]; c.hi = m.p > 8 ? m.p | 0 : 8; c.key = key; if (m.f) c.faces = m.f > 1 ? 2 : true // 2: knows about mail (version 27)
       if (pid && !G.P(S, pid)) pid = null
       if (!pid && S.phase === 'lobby') {
         const id = 'p' + this.nid, e = G.addPlayer(S, id, m.name, false, m.w)
@@ -32,20 +37,20 @@ export class Room {
       }
       if (pid) { const p = G.P(S, pid), back = S.phase === 'play' && p.was && !p.out; this.seat(c, pid); if (back) this.note(`${p.name} is back and plays on.`, pid) }
       else { c.setId(null); c.send({ ...this.packet(null, now, c.hi), seats: true }) }
-      return this.all(now)
+      this.all(now); return this.deliver(c)
     }
     if (!c.hi) return
     if (m.t === 'sit') { // somebody who came in later. (The owner: "it should clearly show when the computer is playing for a player so it doesn't look like you're stealing someone's seat")
       const p = G.P(S, m.id), no = x => c.send({ t: 'err', x }); if (c.id || !p || p.out || S.phase !== 'play') return no('That seat isn\u2019t free any more.')
       if (p.bot) { // the computer plays here, so it's free for anybody. If a person sat here before, they left it on purpose
         const was = p.name; for (const k in this.keys) if (this.keys[k] === p.id) delete this.keys[k]
-        delete this.subs[p.id]; delete p.bell; p.name = this.freeName(m.name, p); this.keys[c.key] = p.id; this.seat(c, p.id)
+        delete this.subs[p.id]; delete p.bell; this.burn(p.id); p.name = this.freeName(m.name, p); this.keys[c.key] = p.id; this.seat(c, p.id)
         this.note(p.name === was ? `A friend takes over ${was} from the computer.` : `${p.name} takes over from the computer, in ${was}\u2019s place.`, p.id)
       } else { // somebody's own seat, and they are only away: just for themselves, on another phone. Their own phone keeps its key to it, so nobody can take it from them for good
         if (!p.away) return no(`${p.name} is playing right now.`); if (m.me !== true) return no(`${p.name} is only away. That seat is kept for them.`)
         this.keys[c.key] = p.id; this.seat(c, p.id)
       }
-      return this.all(now)
+      this.all(now); return this.deliver(c)
     }
     if (!c.id) return
     if (m.t === 'away') { const p = G.P(S, c.id); if (!p || p.min) return; p.min = true; p.away = now; return this.all(now) } // switched to another app, or locked the phone
@@ -56,11 +61,20 @@ export class Room {
     if (m.t === 'here') return this.all(now)
     if (m.t === 'nudge') { const p = G.P(S, m.id); if (p && p.away && now - (S.opts.day ? Math.max(p.away, S.actAt) : p.away) >= (S.opts.day ? HALF : NUDGE) && G.waiting(S) === p.id && p.id !== c.id) { p.skip = this.turnKey(); this.all(now) } return }
     if (m.t === 'say') { if (!(m.n >= 0 && m.n < SAYS.length) || now - (c.said || 0) < 700) return; c.said = now; for (const o of this.io.conns()) if (o.hi && (m.n < 6 || o.faces)) o.send({ t: 'say', who: c.id, n: m.n | 0 }); return }
+    if (m.t === 'mail') { // from one player to one other. It waits for whoever is away, and tells their phone
+      const p = G.P(S, c.id), o = G.P(S, m.to), x = G.plain(m.x, LETTER), no = x => c.send({ t: 'err', x }); if (S.phase === 'lobby' || !p || !o || o === p) return no('There\u2019s nobody to send that to.')
+      if (o.bot) return no(`The computer plays for ${o.name}, and it doesn\u2019t read mail.`); if (!x) return no('Write something first.'); if (now - (c.wrote || 0) < 900) return no('One at a time. Try that again.'); c.wrote = now
+      const L = this.post, l = { id: L.length ? L[L.length - 1].id + 1 : 1, f: p.id, t: o.id, x, r: S.round, at: now }, both = [p.id, o.id], pile = L.filter(q => both.includes(q.f) && both.includes(q.t)); if (pile.length >= PILE) L.splice(L.indexOf(pile[0]), 1); L.push(l); this.io.save(this.data())
+      const at = this.io.conns().filter(q => q.hi && both.includes(q.id)); for (const q of at) this.deliver(q, l.id); if (at.some(q => q.id === o.id && !(q.faces > 1))) c.send({ t: 'note', x: `${o.name}\u2019s game needs an update before it can show mail. Your letter waits until then.` })
+      if (o.away && this.subs[o.id] && this.io.push) this.io.push(this.subs[o.id], { t: `Mail from ${p.name}`, b: x }, () => { delete this.subs[o.id]; delete o.bell }); return
+    }
+    if (m.t === 'seen') { let n = 0; for (const l of this.post) if (l.t === c.id && l.f === m.f && !l.s) l.s = n = 1; if (n) this.io.save(this.data()); return } // opened
     if (m.t === 'leave') { const pid = c.id; c.setId(null); this.left(pid, now); c.close(); return this.all(now) }
     if (m.t === 'a') {
       const q = m.a && (m.a.t === 'yes' || m.a.t === 'no') && S.trades.find(t => t.id === m.a.id && t.to === c.id); if (q && now - q.at < READ) return c.send({ t: 'err', x: 'That offer only just came in. Have a look at it first.' }) // nobody reads that fast: it was a tap meant for something else (phones from before version 23 open offers right under the thumb)
       const e = G.act(S, c.id, m.a || {}, now)
       if (e) { c.send({ t: 'err', x: e }); return }
+      if (m.a.t === 'kick') this.burn(m.a.id)
       if (m.a.t === 'kick') for (const o of this.io.conns()) if (o.id === m.a.id) { o.send({ t: 'bye', x: 'You were removed from the game.' }); o.setId(null); o.close() }
       this.all(now)
     }
@@ -74,6 +88,7 @@ export class Room {
     if (S.phase !== 'play') { this.pinged = {}; return }
     const w = G.waiting(S), p = w && G.P(S, w), d = S.dues[0]
     if (p && !p.bot) d ? tell(w, 'due' + this.turnKey() + d.n, d.to ? `You owe ${G.P(S, d.to).name} ${G.money(d.n)}` : `You owe ${G.money(d.n)}`, 'Open the game to find the money.') : tell(w, 'turn' + this.turnKey(), `It\u2019s your turn, ${p.name}`, S.opts.day ? `Round ${S.round}. Take it whenever you like.` : `Round ${S.round}. The others are waiting.`)
+    for (const n of S.notices || []) for (const o of S.players) if (o.id !== n.who && !o.bot) tell(o.id, 'notice' + n.id, `${G.P(S, n.who).name} put up a public notice`, n.x)
     for (const t of S.trades) { const o = G.P(S, t.to); if (o && !o.bot) tell(t.to, 'trade' + t.id, `${G.P(S, t.from).name} offers you a trade`, 'Open the game to see it.') }
   }
   note(x, who) { // something happened to a seat. Everybody else is told, and it stays in "So far" for whoever wasn't looking
@@ -92,7 +107,7 @@ export class Room {
   closed(pid, now) { if (!pid || this.here(pid)) return; const p = G.P(this.S, pid); if (p) p.away ||= now; this.all(now) }
   left(pid) {
     const S = this.S, p = G.P(S, pid); if (!p) return
-    if (S.phase === 'lobby') { S.players = S.players.filter(q => q !== p); delete this.subs[pid]; for (const k in this.keys) if (this.keys[k] === pid) delete this.keys[k] }
+    if (S.phase === 'lobby') { S.players = S.players.filter(q => q !== p); this.burn(pid); delete this.subs[pid]; for (const k in this.keys) if (this.keys[k] === pid) delete this.keys[k] }
     else { p.bot = true; p.was = true; p.away = 0; delete p.auto; delete p.min; if (!p.out && S.phase === 'play') this.note(`${p.name} left. The computer plays for them now.`, pid) }
     this.newHost(pid)
   }
