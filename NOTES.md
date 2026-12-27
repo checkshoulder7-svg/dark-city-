@@ -108,7 +108,7 @@ There were five ways to lose one, all found by reading an offer's whole path, al
 - Everybody sees a notice once: whoever had something open or was looking at another app gets it when they're back (`missed` in main.js, `cl.ads`).
 - What people type is put on one line without control characters (`plain`) and always escaped on the page. A sheet with something being typed in it is never redrawn, because news from the table took the words and the keyboard away. What was typed stays when the sheet is closed.
 - `f: 2` in the greeting says a phone knows mail. An older phone at the table plays on, and whoever writes to it is told it needs an update.
-- `node tests/mail.mjs` (rules, privacy, clocks), `tests/post.py` (three phones and six screen sizes; it reads everything that reaches the third phone and looks for the letter in it).
+- `node tests/mail.mjs` (rules, privacy, clocks), `tests/post.py` (three phones and six screen sizes; it reads everything that reaches the third phone and looks for the letter in it). `tests/safaripost.py` (under xvfb) writes and reads both in Safari's engine, `tests/mixed.py OLD_SITE` has a version 26 phone at the table.
 
 ## Music and host (version 11, the owner asked for both)
 - `music.js`: a slow, soft jazz trio the phone makes up as it goes (electric piano, bass, brushes, a little vibraphone). Original, nothing to download. It starts with the first tap, has its own switch (in the settings, separate from the other sounds), is quiet the moment you switch away. `band(ac, out, rnd)` can also play into an OfflineAudioContext, which is how it was measured. Nobody here has heard it, only measured it.
