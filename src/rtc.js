@@ -91,8 +91,8 @@ export async function knock(o, names) {
   const { cert, fp } = await who(), pc = new RTCPeerConnection({ certificates: [cert] }); used++; let one = false
   const ch = new Promise(r => { pc.ondatachannel = e => { const c = e.channel; c.pc = pc; c.readyState === 'open' ? r(c) : c.addEventListener('open', () => r(c), { once: true }) } })
   await pc.setRemoteDescription({ type: 'offer', sdp: answer({ ...o, host: true }) }); const a = await pc.createAnswer()
-  if (names && o.one) { try { await pc.setLocalDescription({ type: 'answer', sdp: rename(a.sdp, await agreed(o, fp)) }); one = true } catch {} }
-  if (!one) await pc.setLocalDescription(a); await ready(pc); const me = parts(pc.localDescription.sdp); me.c = best(me.c)
+  if (names && o.one) { names = await agreed(o, fp); try { await pc.setLocalDescription({ type: 'answer', sdp: rename(a.sdp, names) }); one = true } catch {} }
+  if (!one) await pc.setLocalDescription(a); await ready(pc); const me = parts(pc.localDescription.sdp); me.c = best(me.c); if (me.u !== names.u) one = false // a browser may also just go on with its own
   return {
     code: words(me, o.one && o.u), me, one, host: o, ch, pc, end() { try { pc.close() } catch {} },
     async heard() { let asked = 0, back = 0; for (const s of await stats(pc, s => s.type === 'candidate-pair')) { asked += s.requestsSent || 0; back += (s.responsesReceived || 0) + (s.requestsReceived || 0) } return { asked, back: back || +through(pc) } } // does anything come back from the other phone at all?
