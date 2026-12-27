@@ -16,7 +16,7 @@ export class Table extends DurableObject {
   open(d) {
     const wrap = ws => {
       const at = ws.deserializeAttachment() || {}, put = () => { try { ws.serializeAttachment(at) } catch {} }
-      return { ws, get id() { return at.id }, get hi() { return at.hi }, set hi(v) { at.hi = v; put() }, get key() { return at.key }, set key(v) { at.key = v; put() }, get said() { return at.said }, set said(v) { at.said = v; put() }, get faces() { return at.faces }, set faces(v) { at.faces = v; put() },
+      return { ws, get id() { return at.id }, get hi() { return at.hi }, set hi(v) { at.hi = v; put() }, get key() { return at.key }, set key(v) { at.key = v; put() }, get said() { return at.said }, set said(v) { at.said = v; put() }, get faces() { return at.faces }, set faces(v) { at.faces = v; put() }, get fp() { return at.fp }, set fp(v) { at.fp = v; put() },
         setId(id) { at.id = id; put() }, send(o) { try { ws.send(JSON.stringify(o)) } catch {} }, close() { at.shut = true; put(); try { ws.close(1000, 'bye') } catch {} }, get shut() { return at.shut } }
     }
     this.wrap = ws => (ws.cl ||= wrap(ws))

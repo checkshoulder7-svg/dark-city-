@@ -2,7 +2,7 @@ import { Room } from './room.js'
 import { PROTO, TOKENS } from './engine.js'
 export const store = { get(k, d) { try { const v = localStorage.getItem('cl.' + k); return v === null ? d : JSON.parse(v) } catch { return d } }, set(k, v) { try { v === undefined ? localStorage.removeItem('cl.' + k) : localStorage.setItem('cl.' + k, JSON.stringify(v)) } catch {} } }
 export const key = (() => { let k = store.get('key'); if (!k) { k = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); store.set('key', k) } return k })()
-const hi = name => ({ t: 'hi', v: PROTO, p: TOKENS, f: 2, /* 1: faces, 2: and mail */ k: key, name, w: store.get('piece', undefined) })
+const hi = name => ({ t: 'hi', v: PROTO, p: TOKENS, f: 3, /* 1: faces, 2: and mail, 3: and who it has met */ c: store.get('fp'), k: key, name, w: store.get('piece', undefined) })
 
 // Every kind of game looks the same from the screens: link.send(obj), link.close(), and on({...}) for what comes back.
 export function online(server, code, name, on) {
@@ -11,7 +11,7 @@ export function online(server, code, name, on) {
     clearTimeout(timer); if (dead) return
     ws = new WebSocket(server.replace(/^http/, 'ws') + '/t/' + code); const me = ws
     ws.onopen = () => { tries = 0; heard = Date.now(); me.send(JSON.stringify(hi(name))); if (document.visibilityState !== 'visible') me.send('{"t":"away"}') }
-    ws.onmessage = e => { if (me !== ws) return; heard = Date.now(); if (e.data === 'pong') return; const m = JSON.parse(e.data); if (m.t === 'none' || m.t === 'old' || m.t === 'bye') dead = true; if (m.t === 's') on.up(); on.msg(m) }
+    ws.onmessage = e => { if (me !== ws || dead) return; heard = Date.now(); if (e.data === 'pong') return; const m = JSON.parse(e.data); if (m.t === 'none' || m.t === 'old' || m.t === 'bye') dead = true; if (m.t === 's') on.up(); on.msg(m) }
     ws.onclose = () => { if (me !== ws || dead) return; on.down(); timer = setTimeout(open, Math.min(6000, 400 * 2 ** tries++)) }
   }
   const anew = () => { const w = ws; ws = null; try { w && w.close() } catch {} on.down(); open() }
@@ -24,8 +24,8 @@ export function online(server, code, name, on) {
 }
 // tells the table when this phone is switched to another app, and when it is back
 const step = (send, back) => { const f = () => { const v = document.visibilityState === 'visible'; if (v) back && back(); send({ t: v ? 'here' : 'away' }) }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f) }
-export async function newOnline(server) {
-  const r = await fetch(server + '/new', { method: 'POST' }); const j = await r.json(); if (!r.ok) throw new Error(j.x || 'busy'); return j.code
+export async function newOnline(server, ms) { // ms: how long to wait before calling it no internet. A phone on a Wi-Fi without any can take half a minute to admit it
+  const r = await fetch(server + '/new', { method: 'POST', ...(ms && AbortSignal.timeout ? { signal: AbortSignal.timeout(ms) } : {}) }); const j = await r.json(); if (!r.ok) throw new Error(j.x || 'busy'); return j.code
 }
 // The table lives on this phone: games against the computer, and Wi-Fi games this phone is hosting.
 export function local(kind, name, on, saved) {
@@ -55,5 +55,5 @@ export function guest(chan, name, on) {
   chan.onclose = () => on.down(true)
   const go = () => chan.send(JSON.stringify(hi(name))); chan.readyState === 'open' ? go() : chan.onopen = go
   const beat = setInterval(() => { const n = Date.now(); if (n - last > 9000) heard = n; last = n; if (n - heard > 10000 && !quiet) { quiet = true; on.down(false, true) } say({ t: 'ping' }) }, 4000)
-  return { kind: 'guest', send: m => { if (chan.readyState !== 'open') return false; chan.send(JSON.stringify(m)); return true }, close() { clearInterval(beat); off(); chan.onclose = null; setTimeout(() => chan.pc.close(), 200) } }
+  return { kind: 'guest', send: m => { if (chan.readyState !== 'open') return false; chan.send(JSON.stringify(m)); return true }, close() { clearInterval(beat); off(); chan.onclose = chan.onmessage = null; setTimeout(() => chan.pc.close(), 200) } }
 }

@@ -26,7 +26,7 @@ const pickAny = n => Math.floor(Math.random() * n)
 let name = store.get('name', ''), piece = store.get('piece', null), follow = store.get('follow', true)
 if (!piece || !(piece.tk >= 0 && piece.c >= 0)) { piece = { tk: pickAny(G.TOKENS), c: pickAny(6) }; store.set('piece', piece) }
 let world = null, screen = 'home', link = null, S = null, D = null, you = null, seats = false, skew = 0
-let sheet = null, queue = [], busy = false, acting = false, note = '', picks = null, inv = null, cam = null, tellT, lost = 0, pend = false, cardKey = ''
+let sheet = null, queue = [], busy = false, acting = false, note = '', picks = null, inv = null, cam = null, tellT, lost = 0, lostT, pend = false, cardKey = ''
 
 const me = () => D && G.P(D, you), col = p => COLORS[p.c]
 const pics = {}, pic = (tk, c) => world ? pics[tk + ':' + c] ||= world.portrait(tk, c, 216) : 'data:,'
@@ -57,11 +57,11 @@ const heroes = {}, hero = () => world ? heroes[piece.tk + ':' + piece.c] ||= wor
 let opened = false; const city = () => { if (world) { world.pause(false); world.unparty(); world.mode('home'); world.hot(-1); world.clearDice(); world.sync(DEMO, true) } }
 function home() {
   store.set('in', undefined); inAt = 0
-  leaveCam(); screen = 'home'; S = D = null; you = null; sheet = null; queue = []; acting = false; note = ''
+  stopNear(); screen = 'home'; S = D = null; you = null; sheet = null; queue = []; acting = false; note = ''
   city()
   const solo = store.get('solo'), last = store.get('last'), lan = store.get('lan'), ok = g => g && g.S && G.upgrade(g.S).v === G.PROTO && g.S.phase === 'play'
   const again = [last && Date.now() - last.at < 6 * 864e5 && last.v >= 3 ? ['re-online', `Back to ${last.code}`, 'back', `Back to game ${last.code}`] : null, ok(lan) ? ['re-lan', 'Wi-Fi game', 'back', 'Carry on hosting the Wi-Fi game'] : null, ok(solo) ? ['re-solo', 'Carry on', 'back', `Carry on against the computer, round ${solo.S.round}`] : null].filter(Boolean)
-  const L = [...again, ['new', 'Play online', 'world'], ['join', 'Enter a code', 'key'], ['lan', 'Same Wi-Fi', 'wifi'], ['solo', 'Vs computer', 'bot', 'Play against the computer']]
+  const L = [...again, ['new', 'Play online', 'world'], ['join', 'Enter a code', 'key'], ['lan', 'Same room', 'scan'], ['solo', 'Vs computer', 'bot', 'Play against the computer']]
   app.innerHTML = `<div class="page home${opened ? '' : ' first'}"><div class="hbar"><button class="ver" data-a="update" aria-label="Version ${__N__}. Check for updates">${icon('again')}v${__N__}</button><span></span>${installable() ? `<button class="rnd pill" data-a="install">${icon('phone')}Install</button>` : ''}<button class="rnd" data-a="rules" aria-label="How to play">${icon('help')}</button><button class="rnd" data-a="menu" aria-label="Settings">${icon('gear')}</button></div>
   <h1 class="title big" aria-label="Nightopoly">${[...'Nightopoly'].map((c, k) => `<span aria-hidden="true" style="--k:${(k * 7) % 10}">${c}</span>`).join('')}</h1>
   <div class="gate"><div class="star"><button class="mypic" data-a="piece" aria-label="Choose your piece"><img alt="" draggable="false" src="${hero()}"></button><label class="plate"><input id="nm" maxlength="12" placeholder="Your name" aria-label="Your name" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done" value="${esc(name)}">${icon('pen')}</label></div>
@@ -72,7 +72,7 @@ const standalone = () => navigator.standalone || matchMedia('(display-mode:stand
 const ios = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
 const installable = () => !standalone() && /^https?:/.test(location.protocol)
 function needName(then) { const el = $('#nm'), v = G.cleanName(el ? el.value : name); if (!v) { tell('Type your name first.'); el && el.focus(); return } name = v; store.set('name', v); then() }
-function page(title, html, back = 'home', cls = '') { if (world) world.pause(true); app.innerHTML = `<div class="page sheetpage scroll ${cls}"><div class="head"><button class="iconb" data-a="${back}" aria-label="Back">${icon('back')}</button><h2>${title}</h2></div>${html}</div>` }
+function page(title, html, back = 'home', cls = '') { app._pg = (app._pg || 0) + 1; if (world) world.pause(true); app.innerHTML = `<div class="page sheetpage scroll ${cls}"><div class="head"><button class="iconb" data-a="${back}" aria-label="Back">${icon('back')}</button><h2>${title}</h2></div>${html}</div>` }
 function joinPage(code = '') { // the code goes up on the same board, one letter to a flap. It sits at the top because the keyboard takes the bottom half
   screen = 'join'
   page('Join a game', `${name ? '' : `<label class="plate"><input id="nm" maxlength="12" placeholder="Your name" aria-label="Your name" autocomplete="off" autocapitalize="words" spellcheck="false">${icon('pen')}</label>`}<div class="deps"><label class="cflaps">${'<i><b></b></i>'.repeat(4)}<input id="cd" maxlength="4" aria-label="Four-letter code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" value="${code}"></label>${dep(['join-go', 'Join', 'next'], true)}</div>
@@ -84,12 +84,14 @@ function codeFlaps() { const v = $('#cd').value; $$('.cflaps i').forEach((x, k) 
 
 // ---------- connecting ----------
 const on = {
-  up() { lost = 0; netBar() }, down(final, host) { lost = final ? 2 : host ? 3 : 1; netBar() },
+  up() { lost = 0; clearTimeout(lostT); netBar() }, down(final, host) { lost = final ? 2 : host ? 3 : 1; clearTimeout(lostT); if (lost === 3) lostT = setTimeout(() => { if (lost === 3) { lost = 4; netBar() } }, 12000); netBar() },
   msg(m) {
+    if (!link) return // the last word of a table this phone has just left
     if (m.t === 's') { if (link && link.kind !== 'guest' && m.s.phase !== 'over') inGame(); else store.set('in', undefined); const seat = m.you && m.you !== you; skew = m.now - Date.now(); you = m.you; if (seat && link && link.kind === 'online') sendBell(); seats = !m.you; pend = false; S = m.s; if (link && link.kind === 'online') store.set('last', S.phase === 'over' ? undefined : { code: link.code, at: Date.now(), v: G.PROTO, day: S.opts.day && S.phase === 'play' ? S.seq : undefined }); settled(m.s); arrive(m.s) }
     else if (m.t === 'err') { pend = false; tell(m.x); if (sheet && sheet.sent) { sheet.sent = null; drawSheet() } render() }
     else if (m.t === 'say') said(m)
     else if (m.t === 'post') mailIn(m)
+    else if (m.t === 'crew') met(m.L)
     else if (m.t === 'note') tell(m.x)
     else if (m.t === 'missed') tell(m.n > 1 ? `The computer played ${m.n} rolls for you while you were away.` : 'The computer rolled for you while you were away.')
     else if (m.t === 'none') { // a slip in the code keeps its letters, to put right, and doesn't cost you the game you were in
@@ -121,15 +123,15 @@ async function bell() {
 }
 if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => { const c = e.data && e.data.open; if (c && /^[A-Z]{4}$/.test(c) && !(link && link.kind === 'online' && link.code === c) && name) goOnline(c) }) // a notification was tapped while the game was already open
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') notify.clear() }); notify.clear()
-function netBar() { let n = document.getElementById('net'); if (!lost || screen === 'home') { n && n.remove(); return } if (!n) { n = document.createElement('div'); n.id = 'net'; app.append(n) } n.textContent = lost === 2 ? 'Lost the phone that\u2019s hosting' : lost === 3 ? 'Waiting for the phone that\u2019s hosting\u2026' : 'Reconnecting\u2026' }
-function quit(end) { if (link) { link.close(end); link = null } inv = null; lost = 0; netBar(); S = D = post = null; for (const k in drafts) delete drafts[k]; awake(false) }
+function netBar() { let n = document.getElementById('net'); if (!lost || ['home', 'lan', 'scan', 'lanhome'].includes(screen)) { n && n.remove(); return } if (!n) { n = document.createElement('div'); n.id = 'net'; app.append(n) } put(n, `<span>${lost === 1 ? 'Reconnecting\u2026' : lost === 2 ? 'Lost the phone that\u2019s hosting' : lost === 3 ? 'Waiting for the phone that\u2019s hosting\u2026' : 'The host isn\u2019t answering. Is there a code on its screen?'}</span>${lost % 2 ? '' : `<button class="btn sm" data-a="rejoin">${lost === 2 ? 'Scan again' : 'Scan it'}</button>`}`) } // a host who is only answering a text comes back by itself, so at first there is just the wait
+function quit(end) { shutDoor(); if (link) { link.close(end); link = null } inv = null; showCode = false; lost = 0; netBar(); S = D = post = null; for (const k in drafts) delete drafts[k]; awake(false) }
 let before = 0 // how far an all-day game had got when this phone last saw it
 let brandNew = false // a game this phone has just made starts out the way its owner had the news desk last time
 const habits = () => { if (!brandNew || !S || S.phase !== 'lobby' || !link || !you || you !== S.host) return; brandNew = false; if (store.get('desk') === false && S.opts.desk !== false) go({ t: 'opts', o: { desk: false } }) }
-function goOnline(code, made) { quit(); brandNew = !!made; { const l = store.get('last'); before = l && l.code === code && l.day || 0 } page('Joining ' + code, '<p class="muted">Finding the table\u2026</p>', 'home', 'city'); screen = 'wait'; link = online(SERVER, code, name, on) }
+function goOnline(code, made) { quit(); brandNew = !!made; { const l = store.get('last'); before = l && l.code === code && l.day || 0 } page('Joining ' + code, '<p class="muted">Finding the table\u2026</p>', 'home', 'city'); screen = 'wait'; const l = link = online(SERVER, code, name, on); setTimeout(() => { if (link === l && screen === 'wait' && !S) page('Joining ' + code, `<p class="near">Still trying. This phone may have no internet.</p><p class="near muted">In the same room? The host can tap <b>No internet?</b> under the code. Then scan it again.</p>${btn('lan-join', 'Scan again')}`, 'home', 'city') }, 7000) }
 async function startOnline(b) {
   const was = b.innerHTML; b.disabled = true; relabel(b, 'Setting up')
-  try { goOnline(await newOnline(SERVER), true) } catch (e) { b.disabled = false; b.innerHTML = was; tell(navigator.onLine === false ? 'You\u2019re offline. Same Wi\u2011Fi and computer games still work.' : e.message.length < 60 && / /.test(e.message) && !/fetch|load/i.test(e.message) ? e.message : 'Couldn\u2019t reach the game server. Check your internet and try again.') }
+  try { goOnline(await newOnline(SERVER), true) } catch (e) { b.disabled = false; b.innerHTML = was; tell(navigator.onLine === false ? 'You\u2019re offline. Same room and computer games still work.' : e.message.length < 60 && / /.test(e.message) && !/fetch|load/i.test(e.message) ? e.message : 'Couldn\u2019t reach the game server. Check your internet and try again.') }
 }
 function startLocal(kind, saved) { quit(); brandNew = !saved; screen = 'wait'; link = local(kind, name, on, saved); if (kind === 'solo' && !saved) setTimeout(() => { for (let i = 0; i < 3; i++) link.send({ t: 'a', a: { t: 'bot' } }) }, 0) }
 let lock
@@ -140,8 +142,10 @@ const go = a => { if (pend && a.t !== 'bid' && a.t !== 'collect') return; if (li
 // ---------- playing out what just happened ----------
 function arrive(s) {
   awake(true)
-  if (s.phase === 'lobby') { queue = []; acting = false; D = s; picks = null; if (screen !== 'lan' && screen !== 'scan') lobby(); return }
-  if (screen !== 'game') { setTimeout(missed, 1200); const l = before; before = 0; queue = []; if (screen === 'lan' || screen === 'scan') { leaveCam(); inv = null } D = clone(s); openGame(); if (l && s.opts.day && s.phase === 'play' && s.seq - l > 1) open({ k: 'log' }); else if (seats && s.phase === 'play' && s.players.some(p => !p.out && (p.bot || p.away))) open({ k: 'seats' }); else if (s.opts.day && s.phase === 'play' && link.kind === 'online' && notify.can && !notify.on && !notify.blocked && !store.get('asked')) open({ k: 'bell' }); return }
+  const held = screen === 'lan' || screen === 'scan'
+  if (s.phase === 'lobby') { queue = []; acting = false; D = s; picks = null; if (held) codeNews(); else if (showCode) { showCode = false; link.kind === 'lan' ? lanAdd() : codePage() } else lobby(); return }
+  if (s.phase === 'play' && link.kind === 'lan' && (held || showCode)) { queue = []; D = clone(s); if (held) codeNews(); else { showCode = false; lanAdd() } return } // a phone is coming back in, and the game going on meanwhile mustn't take the code away
+  if (screen !== 'game') { setTimeout(missed, 1200); const l = before; before = 0; queue = []; if (held) stopNear(); D = clone(s); openGame(); if (l && s.opts.day && s.phase === 'play' && s.seq - l > 1) open({ k: 'log' }); else if (seats && s.phase === 'play' && s.players.some(p => !p.out && (p.bot || p.away))) open({ k: 'seats' }); else if (s.opts.day && s.phase === 'play' && link.kind === 'online' && notify.can && !notify.on && !notify.blocked && !store.get('asked')) open({ k: 'bell' }); return }
   queue.push(s); if (!busy) run()
 }
 async function run() {
@@ -232,7 +236,7 @@ function lobby() {
   if (world) { world.pause(false); if (was !== 'lobby') { world.unparty(); world.clearDice(); world.hot(-1); world.mode('lobby') } world.sync(D, was !== 'lobby') }
   const n = D.players.length, free = 6 - n
   put(app, `<div class="page lobby"><div class="ltop"><div class="head"><button class="iconb" data-a="leave" aria-label="Leave">${icon('back')}</button><h2>${kindName()}</h2>${canFull() && !isFull() ? `<button class="iconb" data-a="full" aria-label="Full screen">${icon('full')}</button>` : ''}</div>
-  ${link.kind === 'online' ? `<div class="codebox"><span class="big">${link.code}</span>${btn('share', icon('share') + 'Send link', 'blue sm')}</div>` : link.kind === 'lan' ? btn('lan-add', icon('phone') + 'Add a friend\u2019s phone', 'teal', n > 5 ? 'disabled' : '') : ''}</div>
+  ${link.kind === 'online' ? `<div class="codebox"><span class="big">${link.code}</span><span class="pair">${btn('scan-me', icon('scan'), 'blue sm sq', 'aria-label="Show a code to scan"')}${btn('share', icon('share') + 'Send link', 'blue sm')}</span></div>` : link.kind === 'lan' ? btn('lan-add', icon('scan') + 'Scan to join', 'teal', n > 5 ? 'disabled' : '') : ''}</div>
   <div class="panel lob"><div class="seats">${D.players.map(p => `<div class="seat" style="--c:${col(p)}">${img(p)}<span class="n">${esc(p.name)}<small>${p.away ? 'offline' : p.id === you ? 'you' : p.bot ? icon('bot') + 'computer' : p.id === D.host ? 'host' : 'ready'}${p.bot ? '' : winsOf(p)}</small></span>${boss && p.id !== you ? `<button class="iconb flat" data-a="kick" data-id="${p.id}" aria-label="Remove ${esc(p.name)}">${icon('close')}</button>` : ''}</div>`).join('')}${free && boss ? `<button class="seat empty" data-a="bot">${icon('bot')}Add a computer</button>` : ''}${free > (boss ? 1 : 0) && n % 2 === (boss ? 0 : 1) ? '<div class="seat empty">Open seat</div>' : ''}</div>
   ${mine ? `<div class="pieces">${TOKEN_NAMES.map((t, i) => `<button data-a="token" data-t="${i}" class="${mine.tk === i ? 'on' : ''}" style="--c:${col(mine)}" ${usedT.includes(i) && mine.tk !== i ? 'disabled' : ''} aria-label="${t}"><img alt="" draggable="false" ${soon(i, mine.c)}></button>`).join('')}</div><div class="dots">${COLORS.map((c, i) => `<button data-a="color" data-c="${i}" class="${mine.c === i ? 'on' : ''}" ${usedC.includes(i) && mine.c !== i ? 'disabled' : ''} aria-label="${CNAMES[i]}"><i style="--c:${c}"></i></button>`).join('')}</div>` : ''}
   <button class="optrow opts" data-a="options"><span>Game options<small>${lengths[o.rounds]}, ${m$(o.cash)} each${o.auction || o.day ? '' : ', no auctions'}${o.ask || o.day ? '' : ', automatic rent'}${o.desk !== false || o.day ? '' : ', no news desk'}</small></span>${icon(boss ? 'pen' : 'next')}</button>
@@ -250,36 +254,144 @@ async function share() {
 }
 async function copy(t) { try { await navigator.clipboard.writeText(t); return } catch {} const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); try { document.execCommand('copy') } catch {} a.remove() }
 
-// ---------- same Wi-Fi ----------
-function lanPage() { screen = 'lanhome'; page('Same Wi\u2011Fi, no internet', `<div class="deps">${dep(['lan-host', 'Host a game', 'wifi', 'Host on this phone'], true)}${dep(['lan-join', 'Join a game', 'next', 'Join a friend\u2019s phone'])}</div><p style="line-height:1.45" class="muted">One phone hosts and everyone else scans it. It works on any Wi\u2011Fi or a phone\u2019s hotspot, with no internet at all. Everyone needs to have opened the game once before.</p>`, 'home', 'city') }
-function qr(t) { const q = qrcode(0, 'L'); q.addData(t, 'Byte'); q.make(); const n = q.getModuleCount(); let d = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`; return `<div class="qr"><svg viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges" role="img" aria-label="Code to scan"><path d="${d}"/></svg></div>` }
-async function openCam() { if (cam) return cam; if (!navigator.mediaDevices) throw 0; cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false }); return cam }
-function leaveCam() { if (cam) { cam.getTracks().forEach(t => t.stop()); cam = null } }
-async function lanAdd() { // the host's half: show a code, then scan the friend's
-  sheet = null; screen = 'lan'; page('Add a friend\u2019s phone', '<p class="muted">Getting ready\u2026</p>', 'lan-back')
-  try { await openCam() } catch {} // with the camera on, phones share the plain address that makes this quick
-  const my = inv = await R.invite(); leaveCam(); if (screen !== 'lan' || inv !== my) return
-  const room = link; my.end = R.attach(link, my); const was = my.ch.onopen
-  my.ch.onopen = () => { was && was(); if (link !== room) return; if (screen === 'lan' || screen === 'scan') { leaveCam(); inv = null; play('deal'); buzz(20); A['lan-back'](); tell('They\u2019re in.') } }
-  page('Add a friend\u2019s phone', `<ol class="steps" style="gap:6px"><li>On their phone: <b>Same Wi\u2011Fi</b>, then <b>Join a friend\u2019s phone</b>.</li><li>They scan this code.</li></ol>${qr(my.code)}<div class="stack">${btn('lan-scan', 'Now scan their phone', 'hot lg')}${btn('copy-code', 'Copy the code as text instead', 'quiet')}</div>`, 'lan-back')
+// ---------- same room ----------
+// One phone shows a code and everybody else scans it. That's all there is to it: with internet it's an ordinary online game, without it the phones talk to each other directly (rtc.js).
+// (The owner: "is there any other way we could do local multiplayer", "let's do the one scan. But I'm not sure it works. The scanning didn't work when we tested, but the network we tested on didn't have internet access")
+const crew = () => store.get('crew', []) // everybody this phone has sat at a table with: [name, fingerprint, when]
+const met = L => { const now = Date.now(), N = L.filter(x => x && /^[\w-]{43}$/.test(x[1]) && x[1] !== store.get('fp')).map(x => [String(x[0]).slice(0, 12), x[1], now]); if (N.length) store.set('crew', [...N, ...crew().filter(x => !N.some(y => y[1] === x[1]))].slice(0, 16)) }
+setTimeout(() => R.who().then(x => { const c = x.kept ? x.fp : undefined; if (store.get('fp') === c) return; store.set('fp', c); if (c && link && link.kind !== 'solo') link.send({ t: 'me', c }) }).catch(() => {}), 1200)
+let door = null, past = [], near = null, seenCam = false, showCode = false, pending = null, there = [], nextT // door: the code this phone has up, with the connections behind it. past: the codes before it, which somebody may just have scanned. near: this phone knocking on somebody else's
+function lanPage() { screen = 'lanhome'; page('Same room', `<div class="deps">${dep(['lan-host', 'Host a game', 'scan', 'Host a game: show a code for the others to scan'], true)}${dep(['lan-join', 'Join a game', 'cam', 'Join a game: scan the code on the host\u2019s phone'])}</div><p class="muted" style="line-height:1.45">One phone hosts, and everyone else scans its code. No internet? It still works, over any Wi\u2011Fi or one phone\u2019s hotspot, if everyone has opened the game once before.</p>`, 'home', 'city') }
+const fresh = to => { try { sessionStorage.setItem('cl.go', to) } catch {} location.reload() } // Chrome only looks which networks there are when a page makes its first connection. After a change of Wi-Fi, or a hotspot, the page has to start again
+async function lanHost(b) {
+  if (R.used) return fresh('lan-host'); if (b) { b.disabled = true; relabel(b, 'One moment') } const at = app._pg
+  if (navigator.onLine !== false) try { const code = await newOnline(SERVER, 4000); if (app._pg !== at) return; goOnline(code, true); showCode = true; return } catch (e) { if (app._pg !== at) return; if (e.name === 'Error') { if (b) lanPage(); return tell(e.message) } } // the server did answer, so there is internet, but it won't have another game just now
+  lanDirect()
 }
-async function scan(title, hint, back, got) {
-  screen = 'scan'; page(title, `<p class="muted" style="line-height:1.4">${hint}</p><div class="cam"><video playsinline muted autoplay></video></div>${btn('paste-code', 'Paste a code instead', 'quiet')}`, back)
-  scan.got = got; const v = $('video')
-  try { v.srcObject = await openCam(); await v.play() } catch { const c = $('.cam'); if (c) c.outerHTML = '<p style="line-height:1.45">The camera is blocked. Allow it for Nightopoly in your phone\u2019s settings, or send each other the code as text.</p>'; return }
-  const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true })
-  while (v.isConnected && screen === 'scan') {
-    if (v.videoWidth) { const s = Math.min(v.videoWidth, v.videoHeight), k = Math.min(1, 720 / s); c.width = c.height = Math.round(s * k); x.drawImage(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s, 0, 0, c.width, c.height); const r = jsQR(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'dontInvert' }); if (r && R.kindOf(r.data) && await got(r.data)) return }
-    await wait(90)
+function lanDirect() { if (R.used) return fresh('lan-direct'); startLocal('lan'); showCode = true }
+function direct() { if (link) { link.send({ t: 'leave' }); store.set('last', undefined); quit(true) } lanDirect() } // some phone in the room has no internet, so not over the server after all
+function lanOn(g) { startLocal('lan', g); showCode = g.S.players.filter(p => !p.bot && !p.out).length > 1 } // carrying on: everybody else has lost this phone, so the code comes first
+function qr(t) { // capitals take less room in a code, so the front of a link goes in as capitals and the squares can be bigger
+  const q = qrcode(0, 'L'), m = t.match(/^https:\/\/[a-z0-9.-]+\//); if (m) q.addData(m[0].toUpperCase(), 'Alphanumeric'); q.addData(m ? t.slice(m[0].length) : t, 'Byte'); q.make()
+  const n = q.getModuleCount(); let d = ''; for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`; return `<div class="qr"><svg viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges" role="img" aria-label="Code to scan"><path d="${d}"/></svg></div>`
+}
+let camAsk = 0
+async function openCam() {
+  if (cam) return cam; if (!navigator.mediaDevices) throw 0; const n = ++camAsk, s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+  seenCam = true; if (n !== camAsk) { s.getTracks().forEach(t => t.stop()); throw 0 } return cam = s
+}
+function leaveCam() { camAsk++; if (cam) { cam.getTracks().forEach(t => t.stop()); cam = null } }
+const allowed = async () => { if (!seenCam) try { await openCam() } catch {} leaveCam() } // once a page may use the camera, the browser tells it every address the phone has. Without that it may be the wrong one
+const askCam = () => seenCam ? '' : ' Say yes if it asks for the camera. Without it, a phone may not find the others on the Wi\u2011Fi.'
+function shutDoor() { clearTimeout(nextT); for (const d of [door, ...past]) if (d) d.end(); if (door && inv === door) inv = null; door = null; past = [] }
+function stopNear() { leaveCam(); shutDoor(); const n = near; near = null; if (n && n.r) n.r.end(); inv = null }
+
+// ---- the phone that hosts
+async function newCode(room) {
+  const d = await R.invite(crew().map(x => x[1]), w => ring(w, d), x => took(x, room)); d.at = Date.now(); d.phone = await R.phone(); return d
+}
+async function lanAdd() {
+  const room = link; sheet = null; screen = 'lan'; if (door && Date.now() - door.at < 9e5) { leaveCam(); return codePage() } shutDoor()
+  page('Scan to join', `<p class="muted" style="line-height:1.45">Getting a code\u2026${askCam()}</p>`, 'lan-back'); const pg = app._pg; await allowed(); let d
+  try { d = await newCode(room) } catch (e) { console.warn(e); if (app._pg === pg) { A['lan-back'](); tell('This browser can\u2019t connect phones directly.') } return }
+  if (app._pg !== pg || link !== room || !room) return d.end(); door = inv = d; codePage()
+}
+const strangers = () => [door, ...past].reduce((n, d) => n + (d ? d.waiting() : 0), 0) // new phones that are waiting to be scanned back
+function ring(w, d) { // somebody has scanned the code
+  if (!d) return; d.knocked = Date.now(); codeSay(); setTimeout(codeSay, 3000); if (w === 'stranger' && strangers() && screen === 'lan' && $('#near')) { buzz(20); setTimeout(() => { if (strangers() && screen === 'lan' && $('#near')) lanScan() }, 900) }
+}
+function took(x, room) { // somebody is in. The next one gets a new code, but whoever has scanned this one at the same moment still gets in with it
+  if (link !== room) return x.end(); R.attach(room, x); store.set('near', Date.now()); clearTimeout(nextT); nextT = setTimeout(async () => {
+    const up = () => link === room && door && (screen === 'lan' || screen === 'scan'); if (!up()) return; if (!waited()) { leaveCam(); return A['lan-back']() }
+    const old = door, d = await newCode(room).catch(() => null); if (!d) return; if (!up() || door !== old) return d.end(); past.push(old); setTimeout(() => { old.end(); past = past.filter(x => x !== old) }, 45000); door = inv = d
+    if (!strangers()) { leaveCam(); codePage() } else if (screen === 'lan') lanScan(); else { const n = $('.near'); if (n) n.textContent = 'And the next one.' }
+  }, 500)
+}
+const hereNow = () => D ? D.players.filter(p => !p.bot && !p.away) : []
+const waited = () => S && (S.phase === 'lobby' ? S.players.length < 6 : S.phase === 'play' && S.players.some(p => p.id !== you && !p.bot && !p.out && p.away)) // is there anybody still to come?
+const crewRow = () => { const L = hereNow(), on = D && D.phase === 'play'; return (L.length > 1 ? `<div class="increw">${L.map(p => `<span>${img(p)}${p.id === you ? 'You' : esc(p.name)}</span>`).join('')}</div>` : '') + (L.length > 1 || on ? btn('lan-back', on ? 'Back to the game' : 'Done', 'hot lg') : '') }
+function codePage() { // the code on the hosting phone, whichever kind of game it is
+  const net = link.kind === 'online'; sheet = null; screen = 'lan'; there = hereNow().map(p => p.id)
+  page(D && D.phase === 'play' ? 'Scan to come back' : 'Scan to join', `${qr(net ? inviteUrl() : door.code)}<p id="near" class="near" aria-live="polite"></p><div id="crew" class="stack">${crewRow()}</div><div class="row">${net ? btn('share', 'Send the link', 'sm') + (you === D.host && D.phase === 'lobby' ? btn('direct', 'No internet?', 'sm') : '') : btn('lan-scan', 'Scan a new phone', 'sm') + btn('stuck', 'Not working?', 'sm')}</div>`, 'lan-back', 'codepg'); codeSay()
+}
+const gated = p => p.android >= 17 && ['Chrome', 'Edge', 'Brave'].includes(p.app) && !store.get('near') // Android 17 keeps these off the Wi-Fi until they're allowed on it, and doesn't say so. Once this phone has been in a direct game it has been allowed
+function codeSay() {
+  const el = $('#near'), d = door; if (!el || screen !== 'lan') return; if (link && link.kind === 'online') { el.innerHTML = `Any phone\u2019s camera can read it. Or type <b class="big">${link.code}</b>`; return } if (!d) return
+  const p = d.phone, S2 = strangers(), hot = Date.now() - (d.knocked || 0) < 2900, warn = !S2 && !hot && (p.mobile || gated(p)); el.classList.toggle('warn', !!warn)
+  el.innerHTML = S2 ? 'That phone is new here. Scan the code on it.' : hot ? 'Somebody\u2019s there. Letting them in\u2026' : p.mobile ? 'This phone is on mobile data, so the others can\u2019t find it on the Wi\u2011Fi. Turn mobile data off, unless this phone is sharing its hotspot.' : warn ? 'Android may keep this phone hidden from the others. If nobody gets in, tap <b>Not working?</b>' : 'On their phone: <b>Same room</b>, then <b>Join a game</b>.'
+}
+function codeNews() { // somebody came in or left while the code is up
+  const L = hereNow(); for (const p of L) if (p.id !== you && !there.includes(p.id)) { tell(D.phase === 'lobby' ? `${p.name} is in.` : `${p.name} is back.`); play('deal'); buzz(20) } there = L.map(p => p.id); put($('#crew'), crewRow())
+}
+let nagged = 0; const nag = x => { if (Date.now() - nagged > 3500) { nagged = Date.now(); tell(x) } return false }
+const lanScan = () => { // a phone this one hasn't met is scanned back. The camera stays on for as long as there are more of them
+  const done = new Set(); scan('Scan their phone', 'You two haven\u2019t played together before, so this phone scans theirs back, once.', 'lan-add', '', async t => {
+    const p = R.read(t); if (!door || done.has(p.u)) return false; if (p.k !== 'a') return p.k === 'o' ? nag('That phone is hosting too. One of you taps Join a game.') : false
+    done.add(p.u); buzz(20); const d = [door, ...past].find(x => !p.to || x.me.u === p.to), x = d && await d.answer(p); if (!x) { leaveCam(); codePage(); tell('That was for an older code. Let them scan this one.'); return true }
+    door.them = p; const n = $('.near'), room = link; if (n) n.textContent = 'Connecting\u2026'; setTimeout(() => { if (x.ch.readyState === 'open' || link !== room || !door || screen !== 'scan') return; leaveCam(); screen = 'lan'; stuck() }, 9000); return false
+  })
+}
+
+// ---- the phones that join
+const lanJoin = () => { if (R.used) return fresh('lan-join'); scan('Join a game', 'Point it at the code on the phone that\u2019s hosting.', 'lan', btn('join', 'Type the four letters instead'), async t => { const o = R.read(t); if (o.k === 'a') return nag('That\u2019s not the host\u2019s code.'); buzz(20); leaveCam(); if (o.k === 'g') goOnline(o.code); else knock(o); return true }) }
+async function knock(o) { // this phone has read the host's code
+  stopNear(); const my = near = { o }, live = () => near === my; let soon2 = 5500; R.phone().then(p => { if (p.mobile) soon2 = 2500 }) // on mobile data it's as good as certain that nothing will come back
+  const made = async names => { const r = my.r = inv = await R.knock(o, names); r.ch.then(ch => { if (!live() || my.r !== r) return; near = null; store.set('near', Date.now()); quit(); play('deal'); screen = 'wait'; page('Joining\u2026', '<p class="near">Finding your seat\u2026</p>', 'home', 'city'); link = guest(ch, name, on) }); return r }
+  const draw = { wait: () => page('Connecting\u2026', `<p class="near">Keep both phones on.${askCam()}</p>`, 'lan'), code: () => page('Show them this', `${qr(my.r.code)}<p class="near">You two haven\u2019t played together before, so the host scans you back, once.</p><div class="row">${btn('stuck', 'Not working?', 'sm')}</div>`, 'lan', 'codepg'), stuck }
+  const show = x => { my.shown = x; if (screen === 'lan') draw[x]() }; my.back = () => my.shown === 'code' ? show('code') : A.lan()
+  screen = 'lan'; awake(true); show('wait'); await allowed(); if (!live()) return; let r, t0 = Date.now()
+  try { r = await made(crew().some(x => x[1] === o.fp)) } catch (e) { console.warn(e); if (live()) { stopNear(); lanPage(); tell('That didn\u2019t work. Scan the code again.') } return }
+  while (live()) { // it goes on trying whatever the screen says, so once the Wi-Fi is put right it carries on by itself
+    const { back } = await r.heard(), t = Date.now() - t0; if (!live()) return
+    if (my.moved && !back || r.one && back && t > 4000) { const one = r.one && !back; my.moved = false; r.end(); r = await made(one).catch(() => r); t0 = Date.now(); continue } // the phone has changed networks, or the host does answer but doesn't know this phone after all
+    const want = back || t < soon2 ? r.one ? 'wait' : 'code' : 'stuck'; if (want !== my.shown) show(want); await wait(400)
   }
 }
-const lanScan = () => scan('Scan their phone', 'Their phone now shows a code of its own. Point this one at it.', 'lan-back', async t => { if (!inv) return false; if (R.kindOf(t) !== 'a') return false; let ok; try { ok = await inv.answer(t) } catch { ok = false } if (!ok) return false; buzz(20); leaveCam(); page('Connecting\u2026', '<p class="muted" style="line-height:1.45">Keep both phones open. This takes a second or two.</p>', 'lan-back'); screen = 'lan'; const mine = inv; setTimeout(() => { if (inv === mine && screen === 'lan') { tell('That didn\u2019t connect. Check you\u2019re both on the same Wi\u2011Fi.'); lanAdd() } }, 20000); return true })
-const lanJoin = () => scan('Join a friend\u2019s phone', 'Point this at the code on the phone that\u2019s hosting.', 'lan', async t => {
-  if (R.kindOf(t) !== 'o') { if (R.kindOf(t)) tell('That\u2019s not the host\u2019s code.'); return false }
-  const r = await R.reply(t).catch(() => null); if (!r) return false
-  buzz(20); leaveCam(); screen = 'lan'; inv = r; r.end = () => r.pc.close(); page('Now show them this', `<p class="muted" style="line-height:1.4">On the hosting phone, tap <b>Now scan their phone</b> and point it here.</p>${qr(r.code)}${btn('copy-code', 'Copy the code as text instead', 'quiet')}`, 'lan')
-  r.ch.then(ch => { if (inv !== r) return; quit(); play('deal'); screen = 'wait'; link = guest(ch, name, on) }); return true
-})
+// Back from the phone's settings, or onto another network: the addresses in the code may be wrong now, so it's made again as long as nobody has used it
+function moved() { if (near) near.moved = true; else if (door && screen === 'lan' && $('#near') && !door.knocked) anew() }
+function anew() { if (link.room.io.conns().length < 2) { quit(); fresh('lan-more') } else { shutDoor(); lanAdd() } } // a hotspot that has just been turned on is only seen by a page that starts again, and that's no loss while nobody else is on the line: the game is kept
+{ let hid = 0; document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') hid = Date.now(); else if (hid && Date.now() - hid > 4000) moved() }); const c = navigator.connection; let was = c && c.type; if (c && c.addEventListener) c.addEventListener('change', () => { if (c.type !== was) { was = c.type; moved() } }) }
+
+// ---- the camera, on either side
+let eye = (() => { try { return 'BarcodeDetector' in window ? new BarcodeDetector({ formats: ['qr_code'] }) : null } catch { return null } })() // the phone's own reader, where the browser has one
+async function scan(title, hint, back, also, got) {
+  sheet = null; screen = 'scan'; page(title, `<div class="cam"><video playsinline muted autoplay></video></div><p class="near">${hint}</p>`, back, 'codepg'); awake(true); scan.got = got; const v = $('video')
+  try { v.srcObject = await openCam(); await v.play(); const t = cam.getVideoTracks()[0], c = t.getCapabilities ? t.getCapabilities() : {}; if (c.focusMode && c.focusMode.includes('continuous')) t.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {}) } catch { if (v.isConnected && screen === 'scan') { $('.cam').outerHTML = `<p class="near">The camera is blocked. Allow it for ${standalone() ? 'Nightopoly' : 'this page'} in your phone\u2019s settings, then try again.</p>${also}`; $('.near:last-child')?.remove() } return }
+  const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }), found = async t => t && R.read(t) && await got(t); let k = 0, blind = 0
+  while (v.isConnected && screen === 'scan') {
+    if (v.videoWidth) {
+      if (eye) { let L = []; try { L = await Promise.race([eye.detect(v), wait(1500).then(() => { throw 0 })]) } catch { if (++blind > 2) eye = null } for (const b of L) if (await found(b.rawValue)) return } // it isn't on every phone, and now and then it only says it is
+      const m = Math.min(v.videoWidth, v.videoHeight), big = m > 900 // the whole picture at half its size, which also takes the grain out of it. Then a closer look at the middle, because a code across the table is only a small part of the picture
+      for (const [part, z] of [[1, big ? .5 : 1], k++ % 2 ? [.4, 1] : [.62, big ? .75 : 1]]) {
+        const s = m * part, o = Math.round(s * z); c.width = c.height = o; x.drawImage(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s, 0, 0, o, o); const r = jsQR(x.getImageData(0, 0, o, o).data, o, o, { inversionAttempts: 'dontInvert' }); if (r && await found(r.data)) return
+      }
+    }
+    await wait(40)
+  }
+}
+
+// ---- when nothing gets through. A page isn't told why, so: what this phone can see is wrong comes first, then what it usually is
+async function trouble() {
+  const p = await R.phone(), r = door || near && near.r, me = r ? r.me.c : [], them = door ? (door.them || {}).c || [] : r ? r.host.c : [], L = [], add = (t, x) => L.push(`<li><b>${t}</b> ${x}</li>`), short = c => c.filter(x => /^\d/.test(x[0])).map(x => x[0]).slice(0, 2).join(' and ')
+  const allow = (a, whose) => `In ${whose} settings: <b>Apps</b>, <b>${a}</b>, <b>Permissions</b>, <b>Nearby devices</b>, <b>Allow</b>. Then close ${a} completely and open the game again.`
+  if (p.mobile) add('This phone is on mobile data.', 'Turn mobile data off, so that it uses the Wi\u2011Fi. Leave it on only if this phone is sharing its hotspot.')
+  if (R.apart(me, them)) add('The phones are on different networks.', `This one is ${short(me)}, the other is ${short(them)}. Put them on the same Wi\u2011Fi.`)
+  if (p.local === 'denied') add('This page isn\u2019t allowed on the Wi\u2011Fi.', 'Tap the icon beside the address, then <b>Permissions</b>, and allow the local network.')
+  if (gated(p)) add(`Android 17 keeps ${p.app} off the Wi\u2011Fi until you allow it.`, allow(p.app, 'your phone\u2019s'))
+  if (!p.mobile) add('Mobile data is still on.', 'On a Wi\u2011Fi without internet, Android phones go around it. Turn mobile data off on both phones, and stay connected if one of them asks.')
+  if (!gated(p)) add('The other phone has Android 17.', allow('Chrome', 'that phone\u2019s'))
+  add('The Wi\u2011Fi keeps phones apart.', 'Guest networks do that, and so do VPN apps. Turn on one phone\u2019s hotspot and put the others on it.')
+  if (door && !door.knocked) add('The other phone has an older version.', `Its opening screen shows the number in the corner. It needs v${__N__}, so open the game there once with internet.`)
+  return `<p class="near">These phones can\u2019t reach each other. It\u2019s usually one of these, on either phone:</p><ol class="steps">${L.slice(0, 5).join('')}</ol>`
+}
+async function facts() { // to send to whoever is trying to find out why
+  const p = await R.phone(), r = door || near && near.r, list = c => [...new Set((c || []).map(x => x[0]))].join(', ') || 'none', h = r && r.heard ? await r.heard() : {}
+  return [`Nightopoly ${__N__}, ${door ? 'hosting' : 'joining'}`, p.build, `Android ${p.android || 'no'}, ${p.app || 'app'}, network ${p.net || 'not told'}, local network ${p.local || 'not told'}, online ${navigator.onLine}, camera ${seenCam}`, `this phone: ${list(r && r.me.c)}`, `the other: ${list(door ? (door.them || {}).c : r && r.host.c)}`, door ? `${door.about()}, scanned back ${!!door.them}, knows ${crew().length}` : r ? `one scan ${r.one}, asked ${h.asked}, heard ${h.back}, line ${r.pc.iceConnectionState}` : '', new Date().toISOString()].filter(Boolean).join('\n')
+}
+async function stuck() {
+  if (screen !== 'lan') return; const host = !!(link && link.kind === 'lan'), was = app._pg, h = await trouble(); if (screen !== 'lan' || app._pg !== was) return
+  page('Not connecting', `${h}<div class="stack">${host ? '' : '<p class="near">Leave this open. Once it\u2019s fixed, it connects by itself. If the host has a new code up, scan that one.</p>'}${btn('lan-again', host ? 'Show a new code' : 'Scan again', 'hot')}${btn('lan-facts', 'Copy the details', 'quiet')}</div>`, host ? 'lan-add' : 'near-back')
+}
 
 // ---------- the table ----------
 let eyes
@@ -600,7 +712,7 @@ function drawSheet() {
   if (s.k === 'menu') { // a house at night: upstairs every window is a switch, lit when it's on, and downstairs are the doors to everything else. (The owner: "clean up the settings tab, it looks a little too webpagey")
     const at = screen !== 'home' && link, w = (a, t, ic, on, say) => `<button class="wdw${on ? ' on' : ''}" role="switch" aria-checked="${!!on}" data-a="${a}" aria-label="${say || t}"><i>${icon(ic)}</i><span>${t}<small>${on ? 'On' : 'Off'}</small></span></button>`, d = (a, t, ic) => `<button class="door" data-a="${a}">${icon(ic)}<span>${t}</span></button>`
     const W = [w('sound', 'Sounds', 'sound', sound.on), w('music', 'Music', 'music', music.on), haptic.can && w('buzz', 'Vibration', 'buzz', haptic.on), at && bellable() && w('bell', 'Alerts', 'bell', notify.on), w('follow', 'Follow cam', 'centre', follow, 'Camera follows your piece'), (canFull() || isFull()) && w('full', 'Full screen', 'full', isFull())].filter(Boolean)
-    const L = [at && d('log', 'What\u2019s happened', 'timer'), d('rules', 'How to play', 'book'), at && at.kind === 'online' && d('share', 'Send the link', 'share'), at && at.kind === 'lan' && d('lan-add', 'Reconnect a phone', 'phone'), hasGap() && d('fillup', 'Fill the screen', 'full'), at && installable() && d('install', 'Install', 'phone'), !at && d('update', 'Check for updates', 'again')].filter(Boolean)
+    const L = [at && d('log', 'What\u2019s happened', 'timer'), d('rules', 'How to play', 'book'), at && at.kind === 'online' && d('share', 'Send the link', 'share'), at && at.kind === 'lan' && link.room && d('lan-add', 'Reconnect a phone', 'scan'), hasGap() && d('fillup', 'Fill the screen', 'full'), at && installable() && d('install', 'Install', 'phone'), !at && d('update', 'Check for updates', 'again')].filter(Boolean)
     h = wrap('Settings', `<div class="house"><div class="wins" style="--n:${W.length};--m:${W.length === 4 ? 4 : 3}">${W.join('')}</div><div class="doors">${L.join('')}</div></div>${at ? `<button class="leave" data-a="leave">${icon('door')}Leave the game</button>` : ''}`)
     if (at && at.kind === 'online') h = h.replace('</h2>', `</h2><span class="tiles" role="img" aria-label="Game code ${at.code}">${[...at.code].map(c => `<i>${c}</i>`).join('')}</span>`)
   }
@@ -682,13 +794,12 @@ async function update() {
 }
 { const v = store.get('ver', 0); if (v !== __N__) { store.set('ver', __N__); if (v && v < __N__) setTimeout(() => tell(`Updated to version ${__N__}.`), 900) } }
 const A = {
-  home, new: b => needName(() => startOnline(b)), join: () => { const v = G.cleanName($('#nm').value); if (v) { name = v; store.set('name', v) } joinPage() }, rules: () => open({ k: 'rules' }), options: () => open({ k: 'options' }), piece: () => open({ k: 'piece' }),
+  home, new: b => needName(() => startOnline(b)), join: () => { const n = $('#nm'), v = n && G.cleanName(n.value); if (v) { name = v; store.set('name', v) } joinPage() }, rules: () => open({ k: 'rules' }), options: () => open({ k: 'options' }), piece: () => open({ k: 'piece' }),
   'my-token': b => { setPiece({ tk: +b.dataset.t }); mypic() }, 'my-color': b => { setPiece({ c: +b.dataset.c }); mypic() },
   'join-go'() { const c = $('#cd').value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length !== 4) return tell('The code is four letters.'); needName(() => goOnline(c)) },
-  're-online'() { needName(() => goOnline(store.get('last').code)) }, 're-solo'() { startLocal('solo', store.get('solo')) }, 're-lan'() { startLocal('lan', store.get('lan')) },
-  solo: () => needName(() => startLocal('solo')), lan: () => { leaveCam(); if (inv) { inv.end && inv.end(); inv = null } if (screen !== 'home') return lanPage(); needName(lanPage) }, 'lan-host': () => startLocal('lan'), 'lan-join': lanJoin,
-  'lan-add': lanAdd, 'lan-scan': lanScan, 'lan-back'() { leaveCam(); if (inv) { inv.end && inv.end(); inv = null } if (!S) return home(); app._h = null; if (S.phase === 'lobby') { D = S; lobby() } else { D = clone(S); openGame() } },
-  async 'copy-code'() { await copy(inv.code); tell('Copied. Send it to the other phone.') }, async 'paste-code'() { let t = ''; try { t = await navigator.clipboard.readText() } catch {} if (!R.kindOf(t)) t = prompt('Paste the code here') || ''; if (R.kindOf(t)) { if (!await scan.got(t)) tell('That code didn\u2019t work.') } else if (t) tell('That isn\u2019t a Nightopoly code.') },
+  're-online'() { needName(() => goOnline(store.get('last').code)) }, 're-solo'() { startLocal('solo', store.get('solo')) }, 're-lan'() { lanOn(store.get('lan')) },
+  solo: () => needName(() => startLocal('solo')), lan: () => { stopNear(); if (screen !== 'home') return lanPage(); needName(lanPage) }, 'lan-host': lanHost, 'lan-join': lanJoin, direct: () => hereNow().length > 1 ? open({ k: 'sure', t: 'Without internet?', x: 'The phones connect directly instead. Everybody who\u2019s already in has to scan again.', no: 'Stay online', yes: 'Connect directly', a: 'direct-now' }) : direct(), 'direct-now': direct, 'scan-me': codePage, 'lan-direct': lanDirect, stuck, 'near-back': () => near ? near.back() : A.lan(), 'lan-again': () => { if (!link) { stopNear(); return fresh('lan-join') } anew() }, 'lan-more': () => { const g = store.get('lan'); if (!g || !g.S || G.upgrade(g.S).v !== G.PROTO) return lanDirect(); startLocal('lan', g); showCode = true }, rejoin: () => { quit(); lanJoin() }, async 'lan-facts'() { await copy(await facts()); tell('Copied. Send it to whoever\u2019s fixing this.') }, 'near-go': () => needName(() => { const o = pending; pending = null; o ? knock(o) : home() }),
+  'lan-add': lanAdd, 'lan-scan': lanScan, 'lan-back'() { stopNear(); if (!S) return home(); app._h = null; if (S.phase === 'lobby') { D = S; lobby() } else { D = clone(S); openGame() } },
   install() { if (window.clInstall && window.clInstall()) return; open({ k: 'inst', h: ios() ? '<p style="margin-bottom:4px">Safari always keeps its own bars. Opened from an icon on your Home Screen, the game fills the screen.</p><ol class="steps"><li>Open this page in <b>Safari</b>.</li><li>Tap <b>Share</b>, then <b>Add to Home Screen</b>.</li><li>Open Nightopoly from its new icon. After that it works with no internet too.</li></ol>' : '<ol class="steps"><li>Open your browser\u2019s menu.</li><li>Tap <b>Install app</b> or <b>Add to Home screen</b>.</li><li>Open Nightopoly from its new icon. After that it works with no internet too.</li></ol>', f: !ios() && __APK__ ? `<a class="btn blue" style="text-decoration:none" href="${__APK__}" download>Get the Android app file instead</a>` : '' }) },
   share, color: b => { setPiece({ c: +b.dataset.c }); go({ t: 'color', c: +b.dataset.c }) }, token: b => { setPiece({ tk: +b.dataset.t }); go({ t: 'token', tk: +b.dataset.t }) }, kick: b => go({ t: 'kick', id: b.dataset.id }), bot: () => go({ t: 'bot' }), start: () => go({ t: 'start' }),
   opt: b => { const k = b.dataset.k, v = tidy(b.dataset.v); if (k === 'desk' && you === D.host) store.set('desk', v); go({ t: 'opts', o: { [k]: v } }) }, view() { if (world && !world.flat) world.setTop(!world.top) }, centre() { if (world) world.recentre() }, peek: b => { peek = +b.dataset.i; drawPeek(); aimCam() }, unpeek, rents: b => open({ k: 'space', i: +b.dataset.i }),
@@ -734,11 +845,14 @@ let resumed = 0; addEventListener('pointerdown', () => { resumed = 0 }, true)
 window.clIdle = () => screen === 'home' && !sheet || resumed > 0 && Date.now() - resumed < 9000 // straight back in a game after a reload, but nothing touched yet: still a good moment to swap in a new version
 const tapped = i => { wake(); if (screen !== 'game' || sheet || !D || ($('#over').innerHTML && !$('.solo'))) return; if (i === null || i === undefined || i === peek) return unpeek(); peek = i; play('step'); drawPeek(); aimCam() }
 
-const mid = store.get('in'), q = new URLSearchParams(location.search).get('g'); if (q) history.replaceState(null, '', location.pathname)
+const mid = store.get('in'), q = new URLSearchParams(location.search).get('g'), coded = () => { const o = location.hash.length > 60 && R.read(location.hash); return o && o.k === 'o' ? o : null }, step2 = (() => { try { const g = sessionStorage.getItem('cl.go'); sessionStorage.removeItem('cl.go'); return g } catch {} })(); if (q) history.replaceState(null, '', location.pathname + location.hash)
 const nx = store.get('next'), was = nx && nx.v !== G.PROTO && Date.now() - nx.at < 3e5 ? nx.code : null; if (nx && (was || Date.now() - nx.at > 3e5)) store.set('next', undefined) // a game that was waiting for this version
-home(); if (!q && !was && mid && Date.now() - mid.at < (mid.k === 'online' && (store.get('last') || {}).day ? 5184e5 : 18e5) && name) { // the page was thrown away in the middle of a game less than half an hour ago: go straight back to it
-  const g = store.get(mid.k), l = store.get('last'); resumed = Date.now(); if (mid.k === 'online') { if (l && l.v >= 3) goOnline(l.code) } else if (g && g.S && G.upgrade(g.S).v === G.PROTO && g.S.phase === 'play') startLocal(mid.k, g) }
+home(); if (!q && !was && !step2 && !coded() && mid && Date.now() - mid.at < (mid.k === 'online' && (store.get('last') || {}).day ? 5184e5 : 18e5) && name) { // the page was thrown away in the middle of a game less than half an hour ago: go straight back to it
+  const g = store.get(mid.k), l = store.get('last'); resumed = Date.now(); if (mid.k === 'online') { if (l && l.v >= 3) goOnline(l.code) } else if (g && g.S && G.upgrade(g.S).v === G.PROTO && g.S.phase === 'play') mid.k === 'lan' ? lanOn(g) : startLocal(mid.k, g) }
 const to = q || was; if (to && /^[A-Za-z]{4}$/.test(to)) { const c = to.toUpperCase(); if (name) goOnline(c); else joinPage(c) }
+const byLink = () => { const o = coded(); if (!o) return; history.replaceState(null, '', location.pathname); if (link && S && S.phase === 'play') return tell('Leave this game first, then scan again.'); if (name) return knock(o); pending = o; screen = 'lanhome'; page('Join a game', `<label class="plate"><input id="nm" maxlength="12" placeholder="Your name" aria-label="Your name" autocomplete="off" autocapitalize="words" spellcheck="false">${icon('pen')}</label><div class="deps">${dep(['near-go', 'Join', 'next'], true)}</div>`, 'home', 'city') } // the host's code, read by the phone's own camera
+byLink(); addEventListener('hashchange', byLink)
+if (step2 && name && A[step2] && screen === 'home') { lanPage(); A[step2]($(`[data-a=${step2}]`)) }
 Promise.race([Promise.all(['550 40px "Big Shoulders"', '400 40px "Overpass Variable"'].map(f => document.fonts.load(f))), wait(2500)]).catch(() => {}).then(() => {
   try { world = makeWorld(cv, { tap: tapped, onView }) } catch (e) { console.warn('no 3D here, using the flat board', e); world = makeFlat(cv, { tap: tapped }) }
   // the board of choices was already up while the city was being built, so only the piece is missing: it drops onto the board
