@@ -85,23 +85,27 @@ export const MAIL = [
   { x: 'Flight cancelled. Enjoy the layover.', to: LAYOVER }
 ]
 
-// Late news changes the city for everybody. Most of it lands on whoever is doing best: full sets, tall buildings, big money. That is what keeps a game open (the owner asked, version 14).
-// x: what it says. {g} the set, {c} the city, {p} the player.
+// Late news changes the city for everybody, and most of it is good for whoever it is about.
+// It was the other way round from version 14 (the owner wanted events that also touch full sets, so a game stays open) to 27: more than half was a blow to whoever was doing best, picked every round once somebody at the news desk had a grudge.
+// "They're ticking people off. Big players feel like they're getting cheated with too many disadvantages. Honestly the disadvantages also just make the game drag out" (the owner, version 28). What it cost the leader is measured in tests/fair.mjs.
+// x: what it says. {g} the set, {p} the player.
 export const NEWS = [
-  { k: 'dark', x: 'The power is out all over {g}. No rent there for two rounds.' },
-  { k: 'dark', x: 'A film crew has closed every street in {g}. No rent there for two rounds.' },
-  { k: 'storm', x: 'A storm tears through {g}. Every building there loses a level.' },
-  { k: 'storm', x: 'The builders in {g} used the cheap concrete. Every building there loses a level.' },
-  { k: 'strike', x: 'Tenants are on strike. {p} can\u2019t collect rent for a whole round.' },
-  { k: 'strike', x: '{p} is all over the papers. No rent for {p} for a whole round.' },
   { k: 'party', x: 'Everybody wants to go to {g}. Rent there is doubled for two rounds.' },
   { k: 'party', x: 'The song of the summer is about {g}. Rent there is doubled for two rounds.' },
-  { k: 'check', x: 'Building inspectors, everywhere, all at once. $250K for every level you\u2019ve built.' },
-  { k: 'grant', x: 'The bank bets on the underdog. {p} gets $3M.' },
-  { k: 'grant', x: 'A rich stranger likes {p}\u2019s style. {p} gets $3M.' },
-  { k: 'cheap', x: 'Cranes are going cheap. Building costs half for two rounds.' }
+  { k: 'party', x: 'A film crew is shooting in {g}, and everybody comes to watch. Rent there is doubled for two rounds.' },
+  { k: 'bonus', x: 'The new guidebooks are out. The bank pays $500K for every full set.' },
+  { k: 'bonus', x: 'The streets have never looked better. The bank pays $500K for every full set.' },
+  { k: 'cheap', x: 'Cranes are going cheap. Building costs half for two rounds.' },
+  { k: 'cheap', x: 'Two builders are fighting over the same job. Building costs half for two rounds.' },
+  { k: 'grant', x: 'The bank bets on the underdog. {p} gets $2M.' },
+  { k: 'grant', x: 'A rich stranger likes {p}\u2019s style. {p} gets $2M.' },
+  { k: 'dark', x: 'The power is out all over {g}. No rent there for a whole round.' },
+  { k: 'dark', x: 'Somebody dug up every street in {g}. No rent there for a whole round.' },
+  { k: 'storm', x: 'A storm hits {g}. One building there loses a level.' },
+  { k: 'storm', x: 'Somebody in {g} used the cheap concrete. One building there loses a level.' },
+  { k: 'check', x: 'Building inspectors, everywhere, all at once. $100K for every level you\u2019ve built.' }
 ]
-export const LEVY = 250, GRANT = 3000
+export const LEVY = 100, GRANT = 2000, BONUS = 500
 // A public notice: one player pays, it's printed like the news, and everybody sees it. (The owner: "make it cost like 250k. Everybody will see that one. Make it look something like a news card")
 export const NOTICE = 250, WORDS = 120, reading = x => Math.min(6500, 2600 + 35 * x.length) // what it costs, how long it may be, and how long the card stays up
 export const plain = (x, n) => [...String(x ?? '').replace(/[\u0000-\u001f\u007f\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, n).join('').trim() // what somebody typed, on one line
@@ -124,7 +128,7 @@ const shuffled = (S, a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i-
 
 // What the recap at the end is made of: every round's standings (`hist`), and a few running totals (`tally`)
 const blank = () => ({ rent: {}, bill: null, slid: {}, held: {}, via: {}, deal: null, saved: {}, ed: {} })
-const fresh = () => ({ turn: 0, step: 'roll', dice: null, dbl: 0, lots: {}, deck: [], auction: null, dues: [], claims: [], free: 0, trades: [], round: 1, pot: 0, news: [], paper: [], desk: null, ed: null, stays: [], hist: [], tally: blank(), log: [], bt: {}, notices: [] })
+const fresh = () => ({ turn: 0, step: 'roll', dice: null, dbl: 0, lots: {}, deck: [], auction: null, dues: [], claims: [], free: 0, trades: [], round: 1, pot: 0, news: [], paper: [], desk: null, ed: null, stays: [], hist: [], tally: blank(), log: [], bt: {}, notices: [], hits: {} })
 export const create = seed => ({ v: PROTO, phase: 'lobby', rng: seed | 0, opts: defaults(), players: [], host: null, tid: 1, seq: 0, ev: [], evMs: 0, actAt: 0, began: 0, ...fresh() })
 export const P = (S, id) => S.players.find(p => p.id === id)
 export const cur = S => S.players[S.turn]
@@ -256,11 +260,15 @@ function mail(S, p) {
 // The news. The computer prints a story whenever somebody lands on Late news. Once a person is out of the game they run the news desk instead (the owner liked the idea of giving them something to do):
 // there are always two headlines on it, and they pick one whenever they like. It goes to print when the next round starts, or when somebody lands on Late news, whichever comes first.
 // Nobody waits for them, except when somebody has just landed there and nothing is picked yet. Several take turns, whoever went out first begins. In an all-day game the computer does it all.
-const BRAKE = ['dark', 'storm', 'strike', 'grant'], HEAT = ['party', 'check', 'cheap'] // one of each on the desk: slow somebody down, or turn up the heat. Once only two are left it's all heat, or the longest games would get longer still (tests/desk.mjs)
+// Bad news never comes two rounds in a row, and nobody is hit twice within SPARE rounds, whoever is picking. Once everybody but two is out (`late`) there is none at all, and no help for the one behind either, or the longest games would get longer still.
+const BAD = ['dark', 'storm', 'check', 'strike'], SPARE = 4 // strike: "no rent for {p}", only in games from before version 28
+const since = (S, id) => S.round - ((S.hits || {})[id] ?? -9), late = S => S.players.length > 2 && alive(S).length === 2, quiet = S => late(S) ? [...BAD, 'grant'] : Object.values(S.hits || {}).some(r => S.round - r < 2) ? BAD : []
+const floors = (S, id) => lotsOf(S, id).reduce((n, i) => n + S.lots[i].l, 0), owner = (S, g) => (S.lots[members[g].find(i => S.lots[i])] || {}).o // who a power cut or a storm would hit: both need buildings or a full set, so all three have one owner
+const target = (S, o) => o.who || (o.g !== undefined ? owner(S, o.g) : o.k === 'check' ? alive(S).map(q => [floors(S, q.id), q.id]).sort((a, b) => b[0] - a[0])[0][1] : null) // inspectors go for everybody, but mostly for whoever has built the most
 const editors = S => S.opts.day || S.opts.desk === false ? [] : S.players.filter(q => q.out && !q.bot && !q.away).sort((a, b) => b.rank - a.rank)
 function openDesk(S) {
   const E = editors(S), d = S.desk; if (d) S.paper.unshift(...d.a.map(o => o.j)); S.desk = null; if (!E.length || S.phase !== 'play') return
-  const calm = alive(S).length === 2 ? BRAKE : [], a = draw(S, calm), b = a && (draw(S, calm.length ? [...calm, a.k] : BRAKE.includes(a.k) ? BRAKE : HEAT, [a.j]) || draw(S, [...calm, a.k], [a.j])); if (!b) { if (a) S.paper.push(a.j); return }
+  const a = draw(S), b = a && draw(S, BAD.includes(a.k) ? BAD : [a.k], [a.j]); /* never two bad ones to choose from */ if (!b) { if (a) S.paper.push(a.j); return }
   const e = E[(E.findIndex(q => q.id === S.ed) + 1) % E.length]; S.ed = e.id; S.desk = { who: e.id, a: [a, b], n: -1 }
 }
 function news(S, p) {
@@ -273,27 +281,30 @@ function press(S, by, early) { // to print: what's picked on the desk, if it can
 }
 function can(S, o) { // could this story still happen?
   const c = o.g === undefined ? [] : members[o.g].filter(i => S.lots[i]), busy = S.news.some(n => o.g !== undefined && n.g === o.g || o.who && n.who === o.who || o.k === 'cheap' && n.k === 'cheap'), up = c.some(i => S.lots[i].l), q = o.who && P(S, o.who)
-  return o.k === 'dark' ? c.length === 3 && hasSet(S, S.lots[c[0]].o, c[0]) && !busy : o.k === 'storm' ? up : o.k === 'party' ? c.some(i => !S.lots[i].m) && !busy : o.k === 'strike' ? !q.out && !busy : o.k === 'grant' ? !q.out : o.k === 'check' ? owns.some(i => S.lots[i] && S.lots[i].l) : !busy
+  if (BAD.includes(o.k) && (quiet(S).includes(o.k) || since(S, target(S, o)) < SPARE) || o.k === 'strike') return false // somebody was hit after this went on the desk
+  return o.k === 'dark' ? c.length === 3 && hasSet(S, S.lots[c[0]].o, c[0]) && !busy : o.k === 'storm' ? up : o.k === 'party' ? c.some(i => !S.lots[i].m) && !busy : o.k === 'grant' ? !q.out && !late(S) : o.k === 'check' ? owns.some(i => S.lots[i] && S.lots[i].l) : o.k === 'bonus' ? GROUPS.some((_, g) => hasSet(S, owner(S, g), members[g][0])) : !busy
 }
 export const headline = (S, n) => n.x || NEWS.find(c => c.k === n.k).x.replace('{g}', GROUPS[n.g]).replace(/\{p\}/g, n.who ? P(S, n.who).name : '') // news from before version 16 didn't keep its words
 export const brief = x => x.replace('for two rounds', 'this round').replace('for a whole round', 'this round') // an edition at the start of a round is about that round only. With one every round, anything longer would pile up and drag the game out
 function print(S, o, by, ed, early) {
   const { k, g, who } = o, x = early ? brief(o.x) : o.x, till = o.span && (early ? S.round : S.round + o.span)
-  if (k === 'storm') for (const i of members[g]) if (S.lots[i] && S.lots[i].l) S.lots[i].l--
+  if (BAD.includes(k)) { S.hits ||= {}; for (const q of k === 'check' ? alive(S).filter(q => floors(S, q.id)) : [P(S, target(S, o))]) S.hits[q.id] = S.round }
+  if (k === 'storm') S.lots[members[g].filter(i => S.lots[i]).sort((a, b) => S.lots[b].l - S.lots[a].l)[0]].l-- // the tallest one, so the three stay even
   if (k === 'check') for (const q of alive(S)) owe(S, q.id, null, lotsOf(S, q.id).reduce((n, i) => n + S.lots[i].l, 0) * LEVY, 'the inspectors')
   if (till) S.news.push({ k, g, who, till, x, ed }); if (ed) add(S.tally.ed, ed, 1); ev(S, 'news', { k, g, who, till, x, by, ed }); say(S, `Late news: ${x}`, by || ed)
   if (k === 'grant') give(S, who, GRANT, 'being the underdog')
+  if (k === 'bonus') for (const q of alive(S)) { const n = GROUPS.filter((_, g) => hasSet(S, q.id, members[g][0])).length; if (n) give(S, q.id, n * BONUS, n > 1 ? 'full sets' : 'a full set') }
 }
-function draw(S, not = [], out = S.desk ? S.desk.a.map(o => o.j) : []) { // the next story that can happen right now, and whom it hits. Nothing happens until it's printed. not: kinds to leave out, out: stories that are on the desk already
-  const by = alive(S).map(q => [worth(S, q.id), q]).sort((a, b) => b[0] - a[0]), top = by[0][1], last = by[by.length - 1][1], roll = L => L[Math.floor(rnd(S) * L.length)], cities = GROUPS.map((_, g) => members[g])
-  const levels = g => cities[g].reduce((n, i) => n + (S.lots[i] ? S.lots[i].l : 0), 0), whole = g => { const L = S.lots[cities[g][0]]; return L && hasSet(S, L.o, cities[g][0]) ? L.o : null }, busy = g => S.news.some(n => n.g === g), all = GROUPS.map((_, g) => g), back = []
+function draw(S, no = [], out = S.desk ? S.desk.a.map(o => o.j) : []) { // the next story that can happen right now, and whom it's about. Nothing happens until it's printed. no: kinds to leave out, out: stories that are on the desk already
+  const not = [...no, ...quiet(S)], last = alive(S).sort((a, b) => worth(S, a.id) - worth(S, b.id))[0], fair = id => since(S, id) >= SPARE, roll = L => L[Math.floor(rnd(S) * L.length)], cities = GROUPS.map((_, g) => members[g])
+  const levels = g => cities[g].some(i => S.lots[i] && S.lots[i].l), whole = g => { const L = S.lots[cities[g][0]]; return L && hasSet(S, L.o, cities[g][0]) ? L.o : null }, busy = g => S.news.some(n => n.g === g), all = GROUPS.map((_, g) => g), back = []
   for (let t = 0; t < NEWS.length * 2; t++) {
     if (!S.paper.length) S.paper = shuffled(S, NEWS.map((_, i) => i).filter(i => !back.includes(i) && !out.includes(i))); const j = S.paper.pop(), c = NEWS[j], o = { j, k: c.k }; if (j === undefined) break; if (not.includes(c.k)) { back.push(j); continue }
-    if (c.k === 'dark') { const L = all.filter(g => whole(g) && !busy(g)); if (!L.length) continue; o.g = L.sort((a, b) => rent(S, cities[b][2]) - rent(S, cities[a][2]))[rnd(S) < .6 ? 0 : Math.floor(rnd(S) * L.length)]; o.span = 2 }
-    else if (c.k === 'storm') { const L = all.filter(g => levels(g)); if (!L.length) continue; o.g = L.sort((a, b) => levels(b) * BOARD[cities[b][0]].b - levels(a) * BOARD[cities[a][0]].b)[rnd(S) < .6 ? 0 : Math.floor(rnd(S) * L.length)] }
-    else if (c.k === 'strike') { if (!lotsOf(S, top.id).length || S.news.some(n => n.who === top.id) || S.round < 3) continue; o.who = top.id; o.span = 1 }
-    else if (c.k === 'party') { const L = all.filter(g => !busy(g) && cities[g].some(i => S.lots[i] && !S.lots[i].m && (by.length === 2 || S.lots[i].o !== top.id))); if (!L.length) continue; o.g = roll(L); o.span = 2 }
-    else if (c.k === 'check') { if (!all.some(levels)) continue }
+    if (c.k === 'dark') { const L = all.filter(g => whole(g) && fair(whole(g)) && !busy(g)); if (!L.length) continue; o.g = roll(L); o.span = 1 }
+    else if (c.k === 'storm') { const L = all.filter(g => levels(g) && fair(owner(S, g))); if (!L.length) continue; o.g = roll(L) }
+    else if (c.k === 'party') { const L = all.filter(g => !busy(g) && cities[g].some(i => S.lots[i] && !S.lots[i].m)); if (!L.length) continue; o.g = roll(L); o.span = 2 }
+    else if (c.k === 'check') { if (!all.some(levels) || !fair(target(S, o))) continue }
+    else if (c.k === 'bonus') { if (!all.some(whole)) continue }
     else if (c.k === 'grant') { if (S.round < 3) continue; o.who = last.id }
     else { if (S.news.some(n => n.k === 'cheap')) continue; o.span = 2 }
     o.x = c.x.replace('{g}', GROUPS[o.g]).replace(/\{p\}/g, o.who ? P(S, o.who).name : ''); S.paper.unshift(...back); return o
@@ -661,5 +672,5 @@ function board40(S) {
   const to = OLD36(), T = i => to[i], side = s => ({ ...s, lots: s.lots.map(T) })
   return { ...S, v: 4, news: [], paper: [], lots: Object.fromEntries(Object.entries(S.lots).map(([i, L]) => [T(+i), L])), players: S.players.map(p => ({ ...p, pos: T(p.pos) })), claims: (S.claims || []).map(c => ({ ...c, i: T(c.i) })), auction: S.auction && { ...S.auction, i: T(S.auction.i) }, trades: (S.trades || []).map(t => ({ ...t, give: side(t.give), get: side(t.get) })), ev: [], evMs: 0 }
 }
-export function view(S, pid) { const { rng, deck, bt, paper, ed, hist, tally, nope, ...o } = S; if (S.phase === 'over') Object.assign(o, { hist, tally }); if (o.desk && o.desk.who !== pid) { const { a, n, ...d } = o.desk; o.desk = d } // only the person at the desk sees what's on it
+export function view(S, pid) { const { rng, deck, bt, paper, ed, hist, tally, nope, hits, ...o } = S; if (S.phase === 'over') Object.assign(o, { hist, tally }); if (o.desk && o.desk.who !== pid) { const { a, n, ...d } = o.desk; o.desk = d } // only the person at the desk sees what's on it
   o.claims = S.claims.map(({ id, who, to, i, n }) => ({ id, who, to, i, n })); return o }
