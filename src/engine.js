@@ -1,7 +1,7 @@
 // Nightopoly: the rules. No screen, no network. The same file runs on the phone that hosts a Wi-Fi game and on the server.
 export const PROTO = 5 // goes up whenever the board or the rules change, so phones on different versions never share a game
 // All money is in thousands: 20000 is $20M. Everything stays a multiple of 10, so it always prints cleanly.
-export const START_CASH = 10000, /* the owner: "almost never see auctions". It was 20000 */ PAYDAY = 2500, FEE = 500, MAXP = 6, TOP = 4, TOKENS = 20
+export const START_CASH = 10000, /* the owner: "almost never see auctions". It was 20000 */ PAYDAY = 2500, FEE = 500, MAXP = 6, TOP = 4, TOKENS = 36
 export const LEVELS = ['Shops', 'Low-rise', 'Mid-rise', 'High-rise', 'Skyscraper']
 export const money = n => { const a = Math.abs(Math.round(n)), m = n < 0 ? '\u2212$' : '$'; return a < 1000 ? m + a + 'K' : m + String(Math.round(a / 10) / 100) + 'M' }
 
@@ -435,7 +435,7 @@ function move(S, id, a, now) {
       for (const k of ['auction', 'pot', 'ask', 'desk']) if (typeof o[k] === 'boolean') S.opts[k] = o[k]
       return
     }
-    if (T === 'bot') { if (S.players.length >= MAXP) return 'Six players is the most.'; go(); const free = BOTS.filter(n => !S.players.some(q => q.name === n)); let k = 1; while (P(S, 'b' + k)) k++; return addPlayer(S, 'b' + k, free[0], true) }
+    if (T === 'bot') { if (S.players.length >= MAXP) return 'Six players is the most.'; go(); const free = BOTS.filter(n => !S.players.some(q => q.name === n)); let k = 1; while (P(S, 'b' + k)) k++; return addPlayer(S, 'b' + k, free[0], true, { tk: (Math.floor((now || 0) / 7) + S.players.length * 11) % TOKENS }) } // a computer player takes any piece that's free
     if (T === 'kick') { if (a.id === id || !P(S, a.id)) return 'Nobody to remove.'; go(); S.players = S.players.filter(q => q.id !== a.id); return }
     if (T === 'start') {
       if (S.players.length < 2) return 'You need at least two players.'

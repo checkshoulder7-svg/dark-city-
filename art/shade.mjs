@@ -2,7 +2,7 @@
 // Run it again whenever src/charms.js changes shape: node art/shade.mjs
 import fs from 'fs'; import { build } from 'esbuild'
 fs.existsSync('src/shade.js') || fs.writeFileSync('src/shade.js', 'export const SHADE = []\n')
-await build({ stdin: { contents: `export { make, TOKEN_NAMES } from './src/charms.js'`, resolveDir: '.' }, bundle: true, format: 'esm', platform: 'node', outfile: 'out/shade-tmp.mjs', logLevel: 'warning' }); const { make, TOKEN_NAMES } = await import(process.cwd() + '/out/shade-tmp.mjs')
+await build({ stdin: { contents: `export { make, same, TOKEN_NAMES } from './src/charms.js'`, resolveDir: '.' }, bundle: true, format: 'esm', platform: 'node', outfile: 'out/shade-tmp.mjs', logLevel: 'warning' }); const { make, same, TOKEN_NAMES } = await import(process.cwd() + '/out/shade-tmp.mjs')
 const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', REACH = .26, FLOOR = .08, RAYS = 64
 function hidden(geo) {
   const p = geo.attributes.position.array, n = geo.attributes.normal.array, ix = geo.index.array, T = ix.length / 3, box = new Float32Array(T * 6), mid = new Float32Array(T * 3), order = new Uint32Array(T)
@@ -18,5 +18,5 @@ function hidden(geo) {
   for (let i = 0; i < p.length / 3; i++) { const X = n[i * 3], Y = n[i * 3 + 1], Z = n[i * 3 + 2]; let ax = Math.abs(Y) < .9 ? [Z, 0, -X] : [0, -Z, Y]; const l = Math.hypot(...ax) || 1; ax = ax.map(v => v / l); const by = [Y * ax[2] - Z * ax[1], Z * ax[0] - X * ax[2], X * ax[1] - Y * ax[0]]; let o = 0; for (const [a, b, c] of dirs) o += 1 - hit(p[i * 3] + X * .002, p[i * 3 + 1] + Y * .002, p[i * 3 + 2] + Z * .002, ax[0] * a + by[0] * b + X * c + 1e-9, ax[1] * a + by[1] * b + Y * c + 1e-9, ax[2] * a + by[2] * b + Z * c + 1e-9) / REACH; out += A[Math.round(o / RAYS * 63)] }
   return out
 }
-const all = TOKEN_NAMES.map((name, i) => { const g = make(i), s = hidden(g); console.log(name.padEnd(14), 'corners', s.length, 'triangles', g.index.count / 3); return s })
+const all = TOKEN_NAMES.filter((_, i) => same(i) === i).map((name, i) => { const g = make(i), s = hidden(g); console.log(name.padEnd(14), 'corners', s.length, 'triangles', g.index.count / 3); return s })
 fs.writeFileSync('src/shade.js', '// made by art/shade.mjs: how deep in a crease each corner of each piece is\nexport const SHADE = [\n' + all.map(s => `  '${s}'`).join(',\n') + '\n]\n'); fs.rmSync('out/shade-tmp.mjs'); console.log('src/shade.js', (fs.statSync('src/shade.js').size / 1024).toFixed(0) + ' KB')

@@ -1,0 +1,35 @@
+// the page to go through the pieces on: turn each one with a finger. It draws them with the game's own code. Made by node art/spin.mjs
+import { WebGLRenderer, Scene, PerspectiveCamera, LinearSRGBColorSpace } from 'three'
+import { U, body, rgb } from '../src/geo.js'
+import { token, same, TOKEN_NAMES, SIDE } from '../src/charms.js'
+import { COLORS } from '../src/faces.js'
+const GROUPS = [['Instruments', [20, 17, 18, 19, 6, 5]], ['White chess', [8, 9, 10, 11, 12, 13]], ['Black chess', [30, 31, 32, 33, 34, 35]], ['Vehicles', [16, 0, 2, 1, 15]], ['Fruit', [21, 27, 23, 26, 29, 22, 25, 24, 28]]], ALL = GROUPS.flatMap(g => g[1]), NUM = tk => ALL.filter(i => i < 30).indexOf(same(tk)) + 1, /* a black chess man has the number of the white one */ $ = id => document.getElementById(id), still = matchMedia('(prefers-reduced-motion:reduce)').matches, NEAR = .263, BOARD = 66 * Math.PI / 180
+const made = new Map(), piece = tk => made.get(tk) || (made.set(tk, token(tk)), made.get(tk)), clamp = (v, a, b) => Math.max(a, Math.min(b, v))
+const box = $('stage'), gl = new WebGLRenderer({ canvas: $('view'), antialias: true, alpha: true }); gl.outputColorSpace = LinearSRGBColorSpace; gl.setPixelRatio(Math.min(devicePixelRatio || 1, 2.5))
+const scene = new Scene(), bodies = new Map(), stand = tk => bodies.get(tk) || (bodies.set(tk, body(piece(tk), { own: COLORS[0], key: .34 })), bodies.get(tk)), cam = new PerspectiveCamera(24, 1, .1, 20); let mesh = stand(ALL[0]); scene.add(mesh); U.uRight.value.set(1, 0, 0)
+let at = 0, col = 0, yaw = 0, pitch = NEAR, zoom = 1, vy = 0, goal = null, idle = !still, dirty = true, W = 0, H = 0
+const see = (c, w, h, p, z) => { const a = w / h, d = 2.54 * Math.max(1, .47 / (.54 * a)) / z; c.aspect = a; c.position.set(0, .39 + Math.sin(p) * d, Math.cos(p) * d); c.lookAt(0, .39 - .12 * clamp((p - NEAR) / (BOARD - NEAR), 0, 1), 0); c.updateProjectionMatrix(); c.updateMatrixWorld() }
+const face = tk => -.4 + SIDE[tk] * .8, near = () => Math.abs(pitch - BOARD) > Math.abs(pitch - NEAR)
+function mark() { const g = goal === null ? near() : goal === NEAR; $('side').setAttribute('aria-pressed', g); $('top').setAttribute('aria-pressed', !g) }
+function show(i, slide = true) { at = (i + ALL.length) % ALL.length; const tk = ALL[at]; scene.remove(mesh); mesh = stand(tk); mesh.material.uniforms.uOwn.value.setRGB(...rgb(COLORS[col])); scene.add(mesh); yaw = near() ? face(tk) : SIDE[tk]; zoom = 1; vy = 0; dirty = true; $('name').innerHTML = `<b>${NUM(tk)}</b>${TOKEN_NAMES[tk]}`; document.querySelectorAll('#strip button').forEach((b, j) => b.setAttribute('aria-pressed', j === at)); const b = document.querySelectorAll('#strip button')[at]; if (b && slide) b.scrollIntoView({ inline: 'center', block: 'nearest', behavior: still ? 'auto' : 'smooth' }) }
+const touched = () => { idle = false; $('hint').style.opacity = 0 }
+// the strip
+$('strip').firstElementChild.innerHTML = GROUPS.map(([n, l]) => `<section><h3>${n}</h3><div>${l.map(tk => `<button data-i="${ALL.indexOf(tk)}" aria-pressed="false" aria-label="${NUM(tk)}, ${TOKEN_NAMES[tk]}"><b>${NUM(tk)}</b><canvas width="180" height="180"></canvas></button>`).join('')}</div></section>`).join('')
+$('strip').onclick = e => { const b = e.target.closest('button'); if (b) { touched(); show(+b.dataset.i) } }
+$('cols').innerHTML = COLORS.map((c, i) => `<button data-c="${i}" aria-pressed="${!i}" aria-label="Colour ${i + 1}" style="--c:${c}"><i></i></button>`).join('')
+$('cols').onclick = e => { const b = e.target.closest('button'); if (!b) return; col = +b.dataset.c; mesh.material.uniforms.uOwn.value.setRGB(...rgb(COLORS[col])); [...$('cols').children].forEach((x, i) => x.setAttribute('aria-pressed', i === col)); dirty = true }
+$('prev').onclick = () => { touched(); show(at - 1) }; $('next').onclick = () => { touched(); show(at + 1) }
+const tilt = p => { touched(); goal = p; const tk = ALL[at]; yaw = p === NEAR ? face(tk) : SIDE[tk]; zoom = 1; if (still) { pitch = p; goal = null } mark(); dirty = true }; $('side').onclick = () => tilt(NEAR); $('top').onclick = () => tilt(BOARD)
+addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); touched(); show(at + (e.key === 'ArrowLeft' ? -1 : 1)) } })
+// fingers: one turns it, two come closer
+const F = new Map(); let gap = 0; const span = () => { const [a, b] = [...F.values()]; return Math.hypot(a.x - b.x, a.y - b.y) }
+box.addEventListener('pointerdown', e => { box.setPointerCapture(e.pointerId); F.set(e.pointerId, { x: e.clientX, y: e.clientY }); touched(); goal = null; vy = 0; if (F.size === 2) gap = span() })
+box.addEventListener('pointermove', e => { const f = F.get(e.pointerId); if (!f) return; const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY; if (F.size === 1) { yaw += dx * .011; vy = dx * .011; pitch = clamp(pitch + dy * .007, -.12, 1.50); mark() } else if (F.size === 2) { const s = span(); zoom = clamp(zoom * s / (gap || s), .8, 3.4); gap = s } dirty = true })
+for (const t of ['pointerup', 'pointercancel']) box.addEventListener(t, e => { F.delete(e.pointerId); if (F.size === 2) gap = span() })
+box.addEventListener('wheel', e => { e.preventDefault(); touched(); zoom = clamp(zoom * Math.exp(-e.deltaY * .0015), .8, 3.4); dirty = true }, { passive: false }); box.addEventListener('dblclick', () => { zoom = zoom > 1.2 ? 1 : 2; dirty = true })
+const fit = () => { const w = box.clientWidth, h = box.clientHeight; if (w && h && (w !== W || h !== H)) { W = w; H = h; gl.setSize(w, h, false); dirty = true } }; const ro = new ResizeObserver(fit); ro.observe(box); fit()
+let last = 0; function frame(t) { requestAnimationFrame(frame); const dt = Math.min(.05, (t - last) / 1000 || .016); last = t; if (idle) { yaw += dt * .35; dirty = true } if (goal !== null) { pitch += (goal - pitch) * (1 - Math.exp(-dt * 9)); if (Math.abs(goal - pitch) < .002) { pitch = goal; goal = null } dirty = true } if (!F.size && Math.abs(vy) > .0004) { yaw += vy; vy *= Math.exp(-dt * 4.5); dirty = true } if (!dirty || !W) return; dirty = false; mesh.rotation.y = yaw; mesh.material.uniforms.uKey.value = .34 + .16 * clamp((pitch - NEAR) / (BOARD - NEAR), 0, 1); see(cam, W, H, pitch, zoom); gl.render(scene, cam) }
+show(ALL.indexOf(12)); requestAnimationFrame(frame)
+// the small pictures, one at a time so the page is quick to open
+const small = new WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); small.outputColorSpace = LinearSRGBColorSpace; small.setPixelRatio(1); small.setSize(180, 180); const s2 = new Scene(), cam2 = new PerspectiveCamera(24, 1, .1, 20), spots = [...document.querySelectorAll('#strip button canvas')]; let k = 0
+const next = () => { if (k >= ALL.length) { small.dispose(); small.forceContextLoss(); window.done = true; return } const tk = ALL[k], m = body(piece(tk), { own: COLORS[k % 6], key: .34 }); s2.clear(); s2.add(m); m.rotation.y = face(tk); see(cam2, 1, 1, NEAR, 1); small.render(s2, cam2); spots[k].getContext('2d').drawImage(small.domElement, 0, 0); k++; setTimeout(next, 12) }; setTimeout(next, 60)

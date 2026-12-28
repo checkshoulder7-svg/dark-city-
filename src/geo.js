@@ -1,15 +1,16 @@
 // A small mesh builder and the one shader nearly everything solid is drawn with.
-import { BufferGeometry, Float32BufferAttribute, Matrix4, Matrix3, Vector3, Quaternion, Euler, Color, ShaderMaterial, DoubleSide } from 'three'
+import { BufferGeometry, Float32BufferAttribute, Matrix4, Matrix3, Vector3, Quaternion, Euler, Color, ShaderMaterial, DoubleSide, Mesh, CustomBlending, OneFactor, OneMinusSrcAlphaFactor } from 'three'
 
-export const FLAT = 0, WIN = 1, OWN = 2, GLOW = 3, SHINE = 4, SHOWN = 5, EDGE = 6, ROOF = 7, LEAF = 8, BLINK = 9, SOIL = 10, METAL = 11, LIT = 13
+export const FLAT = 0, WIN = 1, OWN = 2, GLOW = 3, SHINE = 4, SHOWN = 5, EDGE = 6, ROOF = 7, LEAF = 8, BLINK = 9, SOIL = 10, METAL = 11, LIT = 13, WOOD = 14, GLASS = 15, POLISH = 16
 export const rgb = h => { const c = parseInt(h.slice(1), 16); return [(c >> 16 & 255) / 255, (c >> 8 & 255) / 255, (c & 255) / 255] }
 export const M = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1, sy = s, sz = s) => new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromEuler(new Euler(rx, ry, rz)), new Vector3(s, sy, sz))
 const a = new Vector3(), b = new Vector3(), n = new Vector3()
 
 export class Geo {
-  constructor() { this.p = []; this.n = []; this.c = []; this.f = []; this.u = []; this.i = []; this.m = null }
-  with(m, fn) { const o = this.m; this.m = o ? o.clone().multiply(m) : m; this.nm = new Matrix3().getNormalMatrix(this.m); fn(); this.m = o; this.nm = o && new Matrix3().getNormalMatrix(o); return this }
+  constructor() { this.p = []; this.n = []; this.c = []; this.f = []; this.u = []; this.i = []; this.m = null; this.o = 0; this.grain = 1; this.gloss = 0; this.along = 1; this.thick = .16 }
+  with(m, fn) { const o = this.m; const O = this.o; this.m = o ? o.clone().multiply(m) : m; this.o = (O + m.elements[12] * 3.1 + m.elements[13] * 5.3 + m.elements[14] * 7.7) % 9; this.nm = new Matrix3().getNormalMatrix(this.m); fn(); this.m = o; this.o = O; this.nm = o && new Matrix3().getNormalMatrix(o); return this }
   v(x, y, z, nx, ny, nz, c, u, w, fw, fh, k, s) {
+    if (k === WOOD || k === METAL) { const q = this.grain, e = this.along; u = ((e ? x : y) + this.o) * q; w = ((e === 1 ? y : e ? z : x) + this.o * .7) * q; fw = (e === 2 ? y : z) * q; fh = 99 + this.gloss } else if (k === GLASS) fh = 99 + this.thick // glass: how big round it is there. Wood: where on its own part this is, for the grain, and how polished it is
     a.set(x, y, z); b.set(nx, ny, nz); if (this.m) { a.applyMatrix4(this.m); b.applyMatrix3(this.nm).normalize() }
     this.p.push(a.x, a.y, a.z); this.n.push(b.x, b.y, b.z); this.c.push(c[0], c[1], c[2]); this.u.push(u, w); this.f.push(fw, fh, k, s); return this.p.length / 3 - 1
   }
@@ -78,10 +79,19 @@ const VS = `
 attribute vec3 col; attribute vec4 f; uniform float uGrow,uLift; varying vec3 vC,vN,vW; varying vec4 vF; varying vec2 vU; varying float vY;
 void main(){ vec3 p=position; p.y*=uGrow; vY=p.y; vec4 w=modelMatrix*vec4(p,1.); vW=w.xyz; vN=mat3(modelMatrix)*normal; vC=col; vF=f; vU=uv; if(abs(normal.y)<.5&&f.y<90.){ vU.y*=uGrow; vF.y*=uGrow; } vec4 v=viewMatrix*w; v.xyz*=1.-uLift/max(length(v.xyz),2.); gl_Position=projectionMatrix*v; }` // uLift brings something forward without moving it on screen
 const FS = `
-precision highp float; uniform vec3 uOwn,uRight; uniform float uLit,uTime,uFade,uCity,uPop,uDeep,uHush,uKey; varying vec3 vC,vN,vW; varying vec4 vF; varying vec2 vU; varying float vY;
+precision highp float; uniform vec3 uOwn,uRight; uniform mat4 modelMatrix; uniform float uLit,uTime,uFade,uCity,uPop,uDeep,uHush,uKey,uPane; varying vec3 vC,vN,vW; varying vec4 vF; varying vec2 vU; varying float vY;
+vec3 sky(vec3 R){ // the night around a piece: warm streets below, the last ember on the left, the moon on the right, and one big soft lamp overhead, a little in front
+  vec3 Z=vec3(-uRight.z,0.,uRight.x); float x=dot(R,uRight), y=R.y, z=dot(R,Z);
+  vec3 e=mix(vec3(.150,.140,.145),vec3(.155,.170,.225),smoothstep(-.35,.45,y)); e+=vec3(.235,.240,.265)*max(z,0.); e+=vec3(.50,.41,.39)*exp(-pow((y-.22)*2.7,2.))*smoothstep(.25,-.9,z)*.62;
+  e+=vec3(1.0,.64,.44)*smoothstep(.30,.98,-x)*exp(-pow(y-.10,2.)*5.)*.72;
+  e+=vec3(.44,.60,1.0)*smoothstep(.20,.95,x)*exp(-pow(y-.15,2.)*5.)*.80;
+  float lamp=smoothstep(.45,.88,dot(R,normalize(uRight*-.18+vec3(0.,.86,0.)+Z*.50))); e+=vec3(1.0,.965,.91)*lamp*1.02;
+  e+=vec3(.95,.97,1.)*smoothstep(.075,.02,abs(x-.52))*smoothstep(-.05,.35,y)*smoothstep(.95,.6,y)*.75; // the edge of a tall window
+  return e+vec3(.52,.36,.26)*smoothstep(-.10,-.85,y)*.42; }
+float n3(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); float a=dot(i,vec3(1.,57.,113.)); vec4 h=fract(sin(vec4(a,a+1.,a+57.,a+58.))*43758.5453), g=fract(sin(vec4(a+113.,a+114.,a+170.,a+171.))*43758.5453), m=mix(h,g,f.z); vec2 q=mix(m.xz,m.yw,f.x); return mix(q.x,q.y,f.y); }
 float h1(vec2 p){ return fract(sin(dot(p,vec2(41.31,289.17)))*43758.5453); }
 void main(){
-  int k=int(vF.z+.5); vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N; float s=dot(N,uRight), up=max(N.y,0.);
+  int k=int(vF.z+.5); vec3 N=normalize(vN); if(!gl_FrontFacing||uPane>1.5) N=-N; float A=uFade; float s=dot(N,uRight), up=max(N.y,0.);
   vec3 V=normalize(cameraPosition-vW), c=vC, o; if(k==2||k==5||k==13) c=uOwn;
   // the last light: a little ember from the left, a cool moon from the right, a dim sky above
   vec3 L=vec3(.30,.31,.37)+vec3(.60,.38,.28)*max(-s,0.)*.60+vec3(.27,.34,.48)*max(s,0.)*.55+vec3(.46,.47,.55)*up*.68;
@@ -91,16 +101,30 @@ void main(){
     int m=int(vF.w+.5); vec4 D=vec4(vU,vF.xy-vU); float d=9.; if((m&1)==0) d=min(d,D.x); if((m&2)==0) d=min(d,D.z); if((m&4)==0) d=min(d,D.y); if((m&8)==0) d=min(d,D.w); float a=fwidth(d)+1e-5;
     o=c; if(m<15) o=mix(o,c*1.35+.012,1.-smoothstep(.014,.014+a,d)); }
   else if(k==9){ o=c*(.22+.78*pow(.5+.5*sin(uTime*1.5+vW.x*7.+vW.z*5.),3.)); }
-  else if(k==11){ // cast metal: it shows the night around it. Warm streets below, the last ember on the left, the moon on the right, and one big soft lamp overhead, a little in front
-    vec3 Z=vec3(-uRight.z,0.,uRight.x), R=reflect(-V,N); float x=dot(R,uRight), y=R.y, z=dot(R,Z), ao=clamp(1.-vF.w,0.,1.), nv=max(dot(N,V),0.);
-    vec3 e=mix(vec3(.150,.140,.145),vec3(.155,.170,.225),smoothstep(-.35,.45,y)); e+=vec3(.235,.240,.265)*max(z,0.); e+=vec3(.50,.41,.39)*exp(-pow((y-.22)*2.7,2.))*smoothstep(.25,-.9,z)*.62;
-    e+=vec3(1.0,.64,.44)*smoothstep(.30,.98,-x)*exp(-pow(y-.10,2.)*5.)*.72;
-    e+=vec3(.44,.60,1.0)*smoothstep(.20,.95,x)*exp(-pow(y-.15,2.)*5.)*.80;
-    float lamp=smoothstep(.45,.88,dot(R,normalize(uRight*-.18+vec3(0.,.86,0.)+Z*.50))); e+=vec3(1.0,.965,.91)*lamp*1.02;
-    e+=vec3(.95,.97,1.)*smoothstep(.075,.02,abs(x-.52))*smoothstep(-.05,.35,y)*smoothstep(.95,.6,y)*.75; // the edge of a tall window
-    e+=vec3(.52,.36,.26)*smoothstep(-.10,-.85,y)*.42;
+  else if(k==11){ // cast metal: it shows the night around it
+    float ao=clamp(1.-vF.w,0.,1.), nv=max(dot(N,V),0.); vec3 e=sky(reflect(-V,N));
     float fr=pow(1.-nv,4.); vec3 f0=c; o=e*mix(f0,vec3(.95),fr*.55)+f0*L*.30+f0*uKey*vec3(1.,.96,.90)*(.12+.40*nv*nv);
     o=mix(o*vec3(.26,.23,.22),o,smoothstep(.10,.95,ao)); o/=1.+max(o-.76,0.)*.75; }
+  else if(k==14){ // varnished wood. The grain runs along each part: the rings of a trunk a little to one side, bent by a slow wobble, and fine fibres
+    vec3 p=vec3(vU,vF.x); float ao=clamp(1.-vF.w,0.,1.), nv=max(dot(N,V),0.); vec2 q=p.xz+vec2(.13,.21)+p.y*vec2(.12,-.08);
+    float r=length(q)*36.+n3(vec3(p.x*6.,p.y*1.7,p.z*6.))*1.5, a=fwidth(r), f=fract(r), late=mix(smoothstep(.48,.86,f)*(1.-smoothstep(.93,1.,f)),.22,smoothstep(.35,1.1,a)), fine=mix(n3(vec3(p.x*130.,p.y*8.,p.z*130.)),.5,smoothstep(.10,.45,a));
+    vec3 b=mix(c*1.08,c*vec3(.66,.52,.43),late*mix(.50,.34,clamp(vF.y-99.,0.,1.)))*(.86+.20*fine+.08*n3(vec3(p.x*17.,p.y*3.1,p.z*17.)));
+    o=b*(L*1.05+uKey*vec3(1.,.95,.87)*(.46+.92*nv)); o*=mix(vec3(.24,.19,.17),vec3(1.),smoothstep(.05,.95,ao)); float gl=clamp(vF.y-99.,0.,1.); o+=sky(reflect(-V,N))*(mix(.050,.150,gl)+mix(.70,.80,gl)*pow(1.-nv,4.))*mix(.2,1.,ao); o/=1.+max(o-.80,0.)*.7; }
+  else if(k==15){ // coloured glass, in two layers: the far wall, and the near one that lets part of what's behind it through. Deeper in colour where it's thicker, light gathered at the far side, and hard bright spots
+    float ao=clamp(1.-vF.w,0.,1.), nv=max(dot(N,V),0.), pale=min(c.r,min(c.g,c.b)); vec3 Z=vec3(-uRight.z,0.,uRight.x), R=reflect(-V,N), lamp=normalize(uRight*-.18+vec3(0.,.86,0.)+Z*.50), moon=normalize(uRight*.80+vec3(0.,.42,0.)+Z*.45);
+    if(uPane>1.5){ // the far wall. Behind it, the base it stands on and the lit ring carry on through the glass, bent only a little
+      mat3 Q=mat3(modelMatrix); vec3 b=normalize(normalize(-V+(N-V*nv)*.10)*Q), q=(vW-modelMatrix[3].xyz)*Q/dot(Q[0],Q[0]); float r=length(q.xz+b.xz*max(q.y-.083,0.)/max(-b.y,.02)), g=smoothstep(.0,1.,dot(N,lamp));
+      vec3 G=mix(vec3(.215,.220,.275),vec3(.085,.080,.120),smoothstep(.300,.318,r)); G=mix(G,uOwn*1.60+.12,smoothstep(.244,.252,r)*(1.-smoothstep(.282,.290,r))); G=mix(vec3(.085,.080,.120),G,smoothstep(-.01,-.05,b.y));
+      o=G*mix(c,vec3(1.),.55)*1.40+c*(.25+uKey*.42+pale*.40+g*(.52+uKey*.48))+g*g*.10; o*=mix(.55+.40*pale,1.,smoothstep(.0,.9,ao)); o+=c*(sky(R)*.22+pow(1.-nv,2.)*.34); }
+    else {
+      vec3 T=refract(-V,N,.68); float d=max(-2.*dot(T,N),0.); vec3 M=normalize(N+T*d), B=refract(T,-M,1.47); if(dot(B,B)<.01) B=reflect(T,-M); vec3 deep=pow(c,vec3(.50+1.05*d)); float g=smoothstep(.10,1.,dot(B,normalize(uRight*.25+vec3(0.,.80,0.)-Z*.55)));
+      o=deep*(sky(B)*.90+.44+uKey*.62)+c*(g*(.55+uKey*.50)+.13)+g*g*.14; o*=mix(.42+.42*pale,1.,smoothstep(.0,.9,ao)); o+=c*pow(1.-nv,2.5)*.34; if(uPane>.5){ A=mix(.47,.94,pow(1.-nv,1.5)); o*=A; }
+      vec3 e=sky(R)*(.055+.80*pow(1.-nv,5.)); e+=vec3(1.,.98,.94)*(smoothstep(.945,.985,dot(R,lamp))*.80+smoothstep(.80,.97,dot(R,lamp))*.12)+vec3(.72,.85,1.)*smoothstep(.972,.994,dot(R,moon))*.55; o+=e; }
+    o*=1.-.20*pale; o/=1.+max(o-.62,0.)*.74; }
+  else if(k==16){ // polished white or black, like a good chess set: soft shade and a little warmth in the creases of the white, and a clear shine that has to carry the shape of the black
+    float ao=clamp(1.-vF.w,0.,1.), nv=max(dot(N,V),0.), dk=1.-smoothstep(.12,.45,max(c.r,max(c.g,c.b))), fr=pow(1.-nv,4.); vec3 R=reflect(-V,N), Z=vec3(-uRight.z,0.,uRight.x), H=normalize(uRight*-.30+vec3(0.,.80,0.)+Z*.52); float w=.5+.5*dot(N,H), ld=dot(R,normalize(uRight*-.18+vec3(0.,.86,0.)+Z*.50));
+    vec3 l=vec3(.285,.290,.320)+vec3(1.,.985,.955)*w*w*(.50+uKey*.62)+vec3(.60,.40,.30)*max(-s,0.)*.12+vec3(.28,.38,.58)*max(s,0.)*.16; o=c*l*mix(mix(vec3(.56,.49,.47),vec3(.25),dk),vec3(1.),smoothstep(.05,.92,ao));
+    vec3 e=sky(R); e=mix(e,vec3(dot(e,vec3(.3,.5,.2))),dk*.55); o+=e*(mix(.050,.200,dk)+mix(.36,.62,dk)*fr)*mix(.22,1.,ao); o+=vec3(1.,.99,.97)*(smoothstep(.915,.975,ld)*mix(.20,.62,dk)+smoothstep(.55,.95,ld)*mix(.04,.09,dk))*mix(.3,1.,ao); o/=1.+max(o-.88,0.)*.80; }
   else if(k==13){ // the player's colour, as a little lamp behind coloured glass
     float nv=max(dot(N,V),0.); o=c*(.70+.50*nv)+(c*.55+.45)*pow(nv,4.)*.26+.03; o*=mix(.72,1.,clamp(1.-vF.w,0.,1.)); }
   else if(k==4||k==5){
@@ -126,6 +150,13 @@ void main(){
     if(k!=8){ float l=1.-smoothstep(.006,.006+max(a,.004),d); vec3 r=o*1.45+.014; if(k==7){ l=max(l,(1.-smoothstep(.011,.011+a,d))*mine); r=mix(r,own*.66,mine*.9); } o=mix(o,r,l*.75); }
   }
   o+=(uOwn*.45+.18)*uPop;
-  gl_FragColor=vec4(o,uFade);
+  gl_FragColor=vec4(o,A);
 }`
-export const solid = (o = {}) => new ShaderMaterial({ vertexShader: VS, fragmentShader: FS, side: o.both ? DoubleSide : 0, transparent: !!o.clear, uniforms: { ...U, uOwn: { value: new Color(...rgb(o.own || '#8f7bff')) }, uLit: { value: o.lit ?? 1 }, uFade: { value: 1 }, uGrow: { value: 1 }, uCity: { value: o.city ?? 1 }, uPop: { value: 0 }, uDeep: { value: o.deep ?? .42 }, uHush: { value: 0 }, uKey: { value: o.key ?? 0 }, uLift: o.lift || { value: 0 } } })
+export const solid = (o = {}) => new ShaderMaterial({ vertexShader: VS, fragmentShader: FS, side: o.both ? DoubleSide : 0, transparent: !!o.clear, ...(o.pane === 1 ? { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor } : {}), uniforms: { ...U, uPane: { value: o.pane || 0 }, uOwn: { value: new Color(...rgb(o.own || '#8f7bff')) }, uLit: { value: o.lit ?? 1 }, uFade: { value: 1 }, uGrow: { value: 1 }, uCity: { value: o.city ?? 1 }, uPop: { value: 0 }, uDeep: { value: o.deep ?? .42 }, uHush: { value: 0 }, uKey: { value: o.key ?? 0 }, uLift: o.lift || { value: 0 } } })
+// A piece, ready to stand somewhere. What's made of glass is drawn in two layers: the far wall, then the near one over it, so what's inside and behind shows through. (The owner: "make the fruits slightly more transparent".) Leaves are thin enough to be left as they are
+export const body = (g, o = {}) => {
+  if (g.userData.wall === undefined) { const f = g.attributes.f, I = g.index.array, rest = [], near = [], part = L => { const q = new BufferGeometry(); for (const n in g.attributes) q.setAttribute(n, g.attributes[n]); q.setIndex(L); return q }
+    for (let i = 0; i < I.length; i += 3) (f.getZ(I[i]) === GLASS && f.getY(I[i]) > 99.01 ? near : rest).push(I[i], I[i + 1], I[i + 2])
+    g.userData.wall = near.length ? { rest: part(rest), near: part(near), far: part(near.map((_, i) => near[i - i % 3 + [0, 2, 1][i % 3]])) } : null }
+  const w = g.userData.wall, m = new Mesh(w ? w.rest : g, solid({ ...o, both: true })); m.walls = w ? [new Mesh(w.far, solid({ ...o, both: false, pane: 2 })), new Mesh(w.near, solid({ ...o, both: false, pane: 1 }))] : []
+  for (const q of m.walls) { q.material.uniforms = { ...m.material.uniforms, uPane: q.material.uniforms.uPane }; m.add(q) } m.at = n => { m.renderOrder = n; m.walls.forEach((q, i) => { q.renderOrder = n + .3 * (i + 1) }); return m }; return m.at(0) }

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nightopoly pieces</title>
+<meta name="claude:search" content="A viewer for the player pieces of a night-city property board game. Pick one of 32 pieces from a strip of small pictures, drag to turn it, pinch to zoom, see it from the side or as it stands on the board, and try the six player colours. Wooden instruments, a polished white and a polished black chess set, metal vehicles and glass fruit on a dark background. Also: 3D model viewer, token picker, game piece samples.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/*FONTS*/
+:root{color-scheme:dark;--bg:#0d0e16;--deep:#090a10;--card:#1b1d2b;--line:#2c2f43;--ink:#ece7dc;--dim:#aaa7b6;--gold:#e7b877}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 'Overpass Variable',Overpass,system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{height:100%;display:grid;grid-template:auto minmax(0,1fr) auto auto/minmax(0,1fr)}
+header{padding:12px 14px 0 18px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 12px}
+h1{margin:0;font:700 32px/1.05 'Big Shoulders',Impact,sans-serif}
+header p{margin:0;color:var(--dim);font-size:14px;grid-column:1/-1}
+#ang{display:flex;background:var(--card);border-radius:14px;padding:3px}
+#ang button{height:38px;padding:0 12px;border-radius:11px;font-size:15px;color:var(--dim)}
+#ang [aria-pressed=true]{background:#34384f;color:var(--ink)}
+#stage{position:relative;background:radial-gradient(ellipse 58% 48% at 50% 56%,#262a40,#0000);touch-action:none;cursor:grab}
+#stage:active{cursor:grabbing}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#hint{position:absolute;left:0;right:0;bottom:4px;text-align:center;color:var(--dim);font-size:14px;pointer-events:none;transition:opacity .4s}
+</style>
+<main>
+<header><h1>New pieces</h1><div id="ang" role="group" aria-label="Angle"><button id="side" aria-pressed="true">Up close</button><button id="top" aria-pressed="false">On the board</button></div><p>Samples. None of these are in the game yet.</p></header>
+<div id="stage"><canvas id="view" aria-label="The piece, in 3D. Drag to turn it."></canvas><div id="hint">Drag to turn it, pinch to zoom</div></div>
+<style>
+#bar{padding:4px 14px 10px;display:grid;gap:10px}
+#who{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center}
+#who button{height:48px;border-radius:14px;background:var(--card);display:grid;place-items:center}
+#who svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+h2{margin:0;text-align:center;font:500 22px/1.2 'Overpass Variable',Overpass,sans-serif}
+h2 b{color:var(--gold);margin-right:10px;font-weight:700}
+#set{display:flex;justify-content:center}
+#cols{display:flex}
+#cols button{width:46px;height:44px;display:grid;place-items:center}
+#cols i{width:22px;height:22px;border-radius:50%;background:var(--c);box-shadow:0 0 0 3px var(--bg),0 0 0 5px #0000}
+#cols [aria-pressed=true] i{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--ink)}
+</style>
+<div id="bar">
+<div id="who"><button id="prev" aria-label="Previous piece"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="name" aria-live="polite">&nbsp;</h2><button id="next" aria-label="Next piece"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+<div id="set"><div id="cols" role="group" aria-label="Player colour"></div></div>
+</div>
+<style>
+#strip{background:var(--deep);border-top:1px solid var(--line);overflow-x:auto;overscroll-behavior-x:contain;padding:8px 14px 12px;scrollbar-width:none}
+#strip::-webkit-scrollbar{display:none}
+#strip>div{display:flex;gap:18px;width:max-content}
+#strip h3{margin:0 0 4px 4px;font:600 14px/1.2 'Overpass Variable',Overpass,sans-serif;color:var(--dim)}
+#strip section>div{display:flex;gap:6px}
+#strip button{position:relative;width:70px;height:74px;border-radius:14px;border:2px solid #0000}
+#strip [aria-pressed=true]{background:var(--card);border-color:var(--gold)}
+#strip canvas{width:66px;height:66px;display:block;margin-top:2px}
+#strip b{position:absolute;left:7px;top:5px;font-size:13px;line-height:1;color:var(--dim);font-weight:600}
+@media(min-width:860px){
+main{grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) 400px}
+header{grid-column:1/-1;padding:18px 26px 6px}
+#stage{grid-column:1}#bar{grid-column:1;padding:6px 26px 20px}
+#strip{grid-column:2;grid-row:2/4;border-top:0;border-left:1px solid var(--line);overflow:hidden auto;padding:10px 18px 20px}
+#strip>div{width:auto;display:block}#strip section>div{flex-wrap:wrap}#strip section{margin-bottom:16px}#strip button{width:84px;height:88px}#strip canvas{width:80px;height:80px}
+}
+@media(max-height:560px) and (max-width:859px){header p,#strip h3{display:none}h1{font-size:24px}}
+</style>
+<nav id="strip" aria-label="All pieces"><div></div></nav>
+</main>
+<script type="module">/*CODE*/</script>
+</body>
+</html>

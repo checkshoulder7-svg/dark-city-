@@ -22,7 +22,7 @@ export class Room {
   deliver(c, id) { if (c.id) c.send({ t: 'post', L: this.letters(c.id), ...(id ? { new: id } : {}) }) }
   here(pid) { return this.io.conns().some(c => c.id === pid) }
   packet(pid, now, knows = G.TOKENS) { // a phone that hasn't updated yet knows fewer pieces: it is shown one it has
-    const s = G.view(this.S, pid), used = new Set(s.players.map(p => p.tk)), other = tk => { for (let i = 0; i < knows; i++) { const k = (tk + i) % knows; if (!used.has(k)) { used.add(k); return k } } return tk % knows }
+    const s = G.view(this.S, pid), used = new Set(s.players.map(p => p.tk)), other = tk => { for (let i = 0; i < knows; i++) { const k = ((tk > 29 ? tk - 22 : tk) + i) % knows; /* for a black chessman, the white one */ if (!used.has(k)) { used.add(k); return k } } return tk % knows }
     return { t: 's', s: s.players.some(p => p.tk >= knows) ? { ...s, players: s.players.map(p => p.tk < knows ? p : { ...p, tk: other(p.tk) }) } : s, you: pid || null, now }
   }
   all(now) { this.clock(now); this.ping(); this.io.save(this.data()); for (const c of this.io.conns()) if (c.hi) c.send(this.packet(c.id, now, c.hi === true ? 8 : c.hi)); this.plan(now) }
