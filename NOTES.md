@@ -6,6 +6,7 @@ A property trading game for 2 to 6 friends, online or on the same Wi-Fi with no 
 - Phones say how many pieces they know when they connect (`p` in the `hi` message). An older phone is shown one of its own eight in place of a chessman, so adding pieces needs no new `PROTO`.
 - Live at https://corner-lot.shoulder-check.workers.dev/ (owner's Cloudflare, free plan). Worker `corner-lot`: static files from `site/`, plus `/new` and `/t/CODE` (one Durable Object `Table` per game).
 - The code lives in checkshoulder7-svg/dark-city- (the owner made it on December 29), branch `main`, with its whole history. Until then it was parked in the `corner-lot` branch of checkshoulder7-svg/shoulder-check, which is still there and no longer updated. Never touch `main` or `gh-pages` over there: that is the driving app.
+- Videos: How to play and How to win, on the owner's channel DARK CITY (@DRKcity), unlisted, filmed on version 36 by scripts that drive the real game frame by frame (kept outside this project). Channel pictures are in `art/channel/`.
 - How it's developed (the owner, December 29: "let's use this as our development method for now on"): a private page called Dark City workshop shows the whole game as a tree. He goes through it, leaves notes, adds branches and sends them. In the chat, "go" means make the changes and show them, "go live" means put them out as well. The answers go back into the tree.
 
 ## Files
