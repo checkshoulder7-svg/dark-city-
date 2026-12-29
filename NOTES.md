@@ -1,11 +1,12 @@
-# Nightopoly: working notes
+# Dark City: working notes
 A property trading game for 2 to 6 friends, online or on the same Wi-Fi with no internet. An original: own name, board, prices, cards and art. Nothing from any other game goes in (names, wording, artwork, layout).
 
 ## Where things are
-- Called Nightopoly since version 10 (the owner renamed it; it was Corner Lot). The address, the GitHub branch, the Android package id, the word in the app's browser name and the cache names still say corner-lot, on purpose: changing them would cut installed copies off from updates and saved games.
+- Called Dark City since version 36, the owner's choice. It was Corner Lot, then Nightopoly from version 10, which he found too close to Monopoly. "nightopoly" stays in two places nobody sees, `rtc.js` (the phone's store) and `room.js` (who a friend is), because changing them would lose wins and known phones. The address, the Android package id, the word in the app's browser name and the cache names still say corner-lot, on purpose: changing them would cut installed copies off from updates and saved games.
 - Phones say how many pieces they know when they connect (`p` in the `hi` message). An older phone is shown one of its own eight in place of a chessman, so adding pieces needs no new `PROTO`.
 - Live at https://corner-lot.shoulder-check.workers.dev/ (owner's Cloudflare, free plan). Worker `corner-lot`: static files from `site/`, plus `/new` and `/t/CODE` (one Durable Object `Table` per game).
-- The files are parked in the `corner-lot` branch of checkshoulder7-svg/shoulder-check because the owner couldn't get into GitHub. They mean to move it to its own project later. Never touch `main` or `gh-pages` for this.
+- The code lives in checkshoulder7-svg/dark-city- (the owner made it on December 29), branch `main`, with its whole history. Until then it was parked in the `corner-lot` branch of checkshoulder7-svg/shoulder-check, which is still there and no longer updated. Never touch `main` or `gh-pages` over there: that is the driving app.
+- How it's developed (the owner, December 29: "let's use this as our development method for now on"): a private page called Dark City workshop shows the whole game as a tree. He goes through it, leaves notes, adds branches and sends them. In the chat, "go" means make the changes and show them, "go live" means put them out as well. The answers go back into the tree.
 
 ## Files
 - `src/engine.js` all rules, board, cards, computer players. No screen, no network. Runs on phones and on the server. `src/room.js` who sits where, dropped phones, when the computer plays.
@@ -176,4 +177,4 @@ Checks after `node build.mjs test`, with `node tests/serve.mjs out 8123` and `no
 `web.js` asks for a new version whenever the game is opened, comes back into view or returns to its opening screen, and swaps only there, never in the middle of a game. Don't rely on the browser to look by itself (up to version 7 the game did). Someone on an older version who joins a newer game gets the update and then goes straight to that game (`next` in main.js).
 
 ## Putting it online
-The workspace can't reach Cloudflare directly. Push here, then a throwaway loader Worker copies `site/` and `server/out/worker.js` from this branch at one commit into a throwaway D1 table, and the Cloudflare connector uploads them as static assets plus the Worker. Delete the loader and the table afterwards. The first upload made the Durable Object class (`migrations` v1); leave `migrations` out after that.
+The workspace can't reach Cloudflare directly. Push here, then a throwaway loader Worker copies `site/` and `server/out/worker.js` from this project at one commit into a throwaway D1 table, and the Cloudflare connector uploads them as static assets plus the Worker. Delete the loader and the table afterwards. The first upload made the Durable Object class (`migrations` v1); leave `migrations` out after that.

@@ -1,4 +1,4 @@
-// Nightopoly online: one Durable Object per game, reached by its four-letter code.
+// Dark City online: one Durable Object per game, reached by its four-letter code.
 import { DurableObject } from 'cloudflare:workers'
 import { Room } from '../src/room.js'
 import { PROTO, upgrade } from '../src/engine.js'
@@ -72,6 +72,6 @@ export default {
     }
     if (u.pathname === '/push') return Response.json({ k: env.VAPID ? publicKey(env.VAPID) : null }, { headers: cors }) // the public half of the key notifications are signed with
     if (m && req.headers.get('upgrade') === 'websocket') return env.TABLE.getByName(m[1]).fetch(req)
-    return new Response('Nightopoly game server', { headers: cors })
+    return new Response('Dark City game server', { headers: cors })
   }
 }

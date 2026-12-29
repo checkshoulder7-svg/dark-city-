@@ -28,7 +28,7 @@ def dice():
 assert max(abs(D['d'][j][i]/D['rolls'][j]-(6-abs(i-5))/36) for j in (0,1) for i in range(11))<.001
 assert D['M']==20000 and round(100*D['host']/D['M'],1)==25.1 and round(D['pips'][0]/D['rolls'][0],2)==round(D['pips'][1]/D['rolls'][1],2)==7.0 and round(sum(D['rolls'])/1e6,1)==2.8
 stats=[('Length','usually 33 rounds, from 16 to 76'),('First full set','usually round 9'),('First player out','usually round 23'),('Rent collected','80% of the time, 91% of the money'),('Biggest rent','usually $32.5M, record $160M'),('Average game','7.7 trades, 7.3 auctions, 7.7 skyscrapers'),('News in a game','about 15 good stories, 2.5 bad'),('Leader goes on to win','30% after round 10, 61% after round 20'),('Best city','Rio, $9.7M in rent a game'),('Best and worst sets','Fiesta $22.4M, Northern lights $6.0M')]
-html=f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Nightopoly fairness check</title><meta name="description" content="Every seat in Nightopoly has the same chance"><style>{open('fonts.css').read()}
+html=f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Dark City fairness check</title><meta name="description" content="Every seat in Dark City has the same chance"><style>{open('fonts.css').read()}
 @page{{size:528px 816px;margin:0}}*{{box-sizing:border-box;margin:0;padding:0}}html,body{{background:#0a0b11;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 body{{font:400 14.4px/1.46 Overpass;color:{INK}}}svg{{display:block;font-family:Overpass}}
 .pg{{position:relative;width:528px;height:816px;padding:0 38px;overflow:hidden;break-after:page;background:#0a0b11}}.pg:last-child{{break-after:auto}}
@@ -37,8 +37,8 @@ body{{font:400 14.4px/1.46 Overpass;color:{INK}}}svg{{display:block;font-family:
 .key{{display:flex;gap:18px;margin-top:9px;font-size:13px;color:{INK}}}.key span{{display:flex;align-items:center;gap:7px}}.key i{{width:12px;height:12px;border-radius:3px}}.key i.l{{height:1.5px;width:18px;border-radius:0;background:#f1ead9}}
 table{{border-collapse:collapse;width:100%;margin-top:5px}}td{{padding:2px 0 .8px;border-bottom:1px solid #1d1f29;vertical-align:top;font-size:13.6px;line-height:1.36}}td:first-child{{color:{SOFT};width:158px;padding-right:10px}}tr:last-child td{{border-bottom:0}}
 .note{{font-size:13.2px;line-height:1.42;color:{SOFT}}}</style></head><body>
-<div class="pg one"><img class="sky" alt="The city in the middle of the Nightopoly board at night" src="data:image/jpeg;base64,{base64.b64encode(open('sky.jpg','rb').read()).decode()}">
-<h1>Every seat in Nightopoly has the same chance</h1><p class="deck">The host\u2019s seat too. Checked over 21,000 simulated games.</p>
+<div class="pg one"><img class="sky" alt="The city in the middle of the Dark City board at night" src="data:image/jpeg;base64,{base64.b64encode(open('sky.jpg','rb').read()).decode()}">
+<h1>Every seat in Dark City has the same chance</h1><p class="deck">The host\u2019s seat too. Checked over 21,000 simulated games.</p>
 <section><h2>Who wins</h2><p>1,000 games: the host and three computers, all equally good.</p>{wins}
 <p style="margin-top:12px">Then 20,000 more, set up as four people with no computer players. <b>The host won 25.1% of those.</b> Even is 25%.</p></section>
 <section><h2>The dice</h2><p>2.8 million rolls, averaging 7.00 for the host and everyone else.</p><div class="key"><span><i style="background:{HOST}"></i>Host</span><span><i style="background:{REST}"></i>Everyone else</span><span><i class="l"></i>Perfect dice</span></div>{dice()}</section></div>
@@ -51,4 +51,4 @@ open('index.html','w').write(html)
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox']); g=b.new_page(viewport={'width':528,'height':816}); g.goto('file://'+os.getcwd()+'/index.html'); g.evaluate('document.fonts.ready'); g.wait_for_timeout(300)
     for i,(h,s) in enumerate(g.evaluate("[...document.querySelectorAll('.pg')].map(p=>{const l=p.lastElementChild.getBoundingClientRect(),q=p.getBoundingClientRect();return [Math.round(l.bottom-q.top),p.scrollHeight]})")): print('page',i+1,'content ends at',h,'of 816')
-    g.pdf(path='Nightopoly fairness check.pdf',width='5.5in',height='8.5in',print_background=True,prefer_css_page_size=True,tagged=True,outline=True); b.close()
+    g.pdf(path='Dark City fairness check.pdf',width='5.5in',height='8.5in',print_background=True,prefer_css_page_size=True,tagged=True,outline=True); b.close()

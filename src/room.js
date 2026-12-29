@@ -8,6 +8,7 @@ export const SAYS = ['Nice one', 'Ouch', 'Pay up', 'Deal?', 'No chance', 'Your t
 
 export const LETTER = 200 // how long a letter may be
 const FP = /^[\w-]{43}$/ // a phone's fingerprint
+// The word "nightopoly" here and in rtc.js is the game's old name. It stays, or phones would lose their wins and the phones they know.
 // Who a friend is from one game to the next, for counting wins: made from their phone's own key, which itself is never shown to anybody
 const tag = k => { let a = 0xdeadbeef, b = 0x41c6ce57; for (const c of 'nightopoly' + k) { const n = c.charCodeAt(0); a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677) } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36) }
 export class Room {
