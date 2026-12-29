@@ -14,6 +14,8 @@ SHEETS.behind = { t: 'In the city', s: 'Pieces behind buildings', shots: ['va_b1
 SHEETS.mango = { t: 'Mango', s: 'Glass', gap: 6, from: 21, cols: 2, h: 700, near: 1.42, at: .375, ids: [[27, 4, 0, 'Front'], [27, 4, 1.4, 'Turned'], [27, 1, 3.1, 'Behind'], [27, 0, -1.2, 'Other side']] }
 SHEETS.high = { t: 'From board height', s: 'Fruit', from: 18, cols: 3, h: 420, near: 1.35, at: .22, up: 62, ids: [[21, 1], [23, 3], [26, 2], [27, 4], [29, 5], [22, 0], [25, 1], [24, 2], [28, 4]] }
 SHEETS.mangoboard = { t: 'Mango', s: 'On the board', shots: ['mz1.png', 'mz2.png'], says: ['3D view', '2D view'] }
+SHEETS.names = { t: 'Names', s: 'Fixed to the board', shots: ['nq0.png', 'nq1.png'], says: ['Turned a little', 'Turned a quarter'] }
+SHEETS.pass = { t: 'Customs pass', s: 'Trade screen', shots: ['tp0.png', 'tp1.png'], says: ['Before', 'Now'] }
 const S = SHEETS[location.search.slice(1)] || SHEETS.wood, Wd = 1080, w = Wd / S.cols, D = 2
 document.body.style.cssText = 'overflow:auto;background:#0b0c13;color:#e9e4da;font-family:"Overpass Variable"'; document.getElementById('c')?.remove()
 const box = document.createElement('div'); box.style.cssText = `width:${Wd}px;padding:44px 0 40px;box-sizing:border-box;background:linear-gradient(#12131d,#0a0b11)`; document.body.append(box)

@@ -9,13 +9,14 @@ with sync_playwright() as p:
     g.goto('http://localhost:8123/'); g.wait_for_function('window.__cl&&__cl.world',timeout=60000); g.fill('#nm','Sam'); g.evaluate("__cl.A.solo()"); g.wait_for_selector('[data-a=start]:not([disabled])'); g.wait_for_timeout(400); g.click('[data-a=start]'); g.wait_for_selector('#dock'); g.evaluate("__cl.link.close()"); g.wait_for_timeout(2500)
     mine="(step='roll',who)=>{const S=JSON.parse(JSON.stringify(__cl.S));S.turn=S.players.findIndex(p=>who?p.id!==__cl.you:p.id===__cl.you);S.step=step;S.dues=[];S.claims=[];S.auction=null;window.S1=S;__cl.set(S)}"
     g.evaluate('('+mine+")('roll')"); g.wait_for_timeout(1500); wide=W>H; cx=int(W*(.3 if wide else .5)); cy=int(H*(.5 if wide else .46))
-    V=lambda: g.evaluate("(()=>{const v=__cl.world.view,w=__cl.world;return {x:v.x,z:v.z,w:v.w,p:v.p,s:v.s,k:w.seat.k,top:w.top,away:w.away,q:w.quarter,b:[...document.querySelectorAll('#vw button')].map(e=>e.hidden?null:e.textContent)}})()")
+    V=lambda: g.evaluate("(()=>{const v=__cl.world.view,w=__cl.world;return {x:v.x,z:v.z,w:v.w,p:v.p,s:v.s,k:w.seat.k,top:w.top,away:w.away,b:[...document.querySelectorAll('#vw button')].map(e=>e.hidden?null:e.textContent)}})()")
     drag=lambda P,ms=350,rest=140: g.evaluate(FING,[P,ms,rest]); same=lambda a,b,e=.02: all(abs(a[n]-b[n])<e*(b['s'] if n=='s' else 1) for n in 'xzwps'); s0=V(); ok(not s0['top'] and not s0['away'],'starts on the whole board')
     drag([[cx-70,cy,cx+70,cy+3]],400); a=V(); ok(-.75<a['w']<-.3,f"dragging sideways turns it ({a['w']:.2f})"); g.wait_for_timeout(6000); z=V(); ok(same(a,z),'and six seconds later it is exactly where it was left'); ok(z['b'][1] is not None,'the way back to the usual view appears')
     drag([[cx,cy,cx+3,cy+60]],400); a=V(); g.wait_for_timeout(3500); z=V(); ok(a['p']>s0['p']+.10 and same(a,z),f"dragging down tilts it, and it stays ({z['p']:.2f})"); drag([[cx,cy+60,cx+3,cy-70]],400); a=V(); g.wait_for_timeout(2500); z=V(); ok(a['p']<s0['p']-.15 and same(a,z),f"dragging up looks along the skyline, and it stays ({z['p']:.2f})")
     drag([[cx-60,cy,cx+60,cy]],160,0); a=V(); g.wait_for_timeout(1500); z=V(); ok(z['w']<a['w']-.02,'a flick glides on a little'); y=V(); g.wait_for_timeout(2000); ok(same(y,V()),'and then stops')
-    for _ in range(7): drag([[cx-150,cy,cx+150,cy]],300)
-    g.wait_for_timeout(500); z=V(); ok(z['w']<-6.2,f"it goes all the way round ({z['w']:.1f})"); ok(z['q']==((round(z['w']/1.5708))%4+4)%4,'and the lettering turns to face you')
+    PRINT="__cl.world.tiles.map(t=>{const d=t.cv.getContext('2d').getImageData(0,0,t.cv.width,t.cv.height).data;let h=7;for(let i=0;i<d.length;i+=37)h=Math.imul(h,31)+d[i]|0;return h}).join()"; print0=g.evaluate(PRINT); moved=0
+    for _ in range(7): drag([[cx-150,cy,cx+150,cy]],300); g.wait_for_timeout(250); moved+=g.evaluate(PRINT)!=print0
+    g.wait_for_timeout(500); z=V(); ok(z['w']<-6.2,f"it goes all the way round ({z['w']:.1f})"); ok(moved==0 and g.evaluate(PRINT)==print0,'and the names stay as they are printed, whichever side you look from')
     g.click('[data-a=centre]'); g.wait_for_timeout(2500); z=V(); ok(abs(z['w']/6.28319-round(z['w']/6.28319))<.01 and abs(z['p']-s0['p'])<.01 and z['b'][1] is None,'the button puts it back, and goes away')
     # two fingers
     drag([[cx-30,cy,cx-100,cy],[cx+30,cy,cx+100,cy]],400); a=V(); ok(a['k']<.5,f"pinching out zooms in ({a['k']:.2f})"); g.wait_for_timeout(8000); ok(same(a,V()),'and eight seconds later it is still there')
@@ -24,6 +25,10 @@ with sync_playwright() as p:
     # from above
     drag([[cx,cy-110,cx,cy+110]],450,0); g.wait_for_timeout(1800); z=V(); ok(z['top'] and abs(z['p']-1.5708)<.01 and z['b'][0]=='3D',f"dragging right down clicks into the view from above ({z['p']:.3f})"); drag([[cx,cy+80,cx,cy-20]],350); g.wait_for_timeout(1500); z=V(); ok(not z['top'] and 1<z['p']<1.45 and z['b'][0]=='Top','and pulling up leaves it, at the angle you chose')
     g.evaluate('__cl.world.recentre()'); g.wait_for_timeout(1200); drag([[cx-60,cy,cx+30,cy+20]],350); a=V(); g.click('[data-a=view]'); g.wait_for_timeout(1800); ok(V()['top'],'the button goes above'); g.click('[data-a=view]'); g.wait_for_timeout(2200); z=V(); ok(not z['top'] and abs(z['p']-a['p'])<.02,'and back to the angle it had'); g.evaluate('__cl.world.recentre()'); g.wait_for_timeout(1800)
+    up=lambda w: abs(w/6.28319-round(w/6.28319))<.01
+    for _ in range(3): drag([[cx-130,cy,cx+130,cy]],300)
+    g.wait_for_timeout(900); a=V(); g.click('[data-a=view]'); g.wait_for_timeout(2400); z=V(); ok(z['top'] and up(z['w']) and not up(a['w']),f"with the board turned round ({a['w']:.1f}) the button still shows it the right way up ({z['w']:.1f})"); g.click('[data-a=view]'); g.wait_for_timeout(2600); z=V(); ok(not z['top'] and abs(z['w']-a['w'])<.02 and abs(z['p']-a['p'])<.02,f"and goes back to where it was left ({z['w']:.1f})")
+    g.click('[data-a=view]'); g.wait_for_timeout(2400); drag([[cx-60,cy,cx+90,cy]],300); g.wait_for_timeout(900); a=V(); g.click('[data-a=view]'); g.wait_for_timeout(2400); z=V(); ok(a['top'] and not up(a['w']) and abs(z['w']-a['w'])<.02,'turned from above by hand, it stays turned'); g.evaluate('__cl.world.recentre()'); g.wait_for_timeout(2200)
     # taps
     for top in (0,1):
         g.evaluate('t=>__cl.world.setTop(t,true)',top); g.wait_for_timeout(500); miss=[]

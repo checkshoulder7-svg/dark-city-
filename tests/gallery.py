@@ -13,7 +13,8 @@ B=[('turn',"S.step='roll'",''),('buy',"me.pos=33;S.step='buy'",''),('auction',"m
  ('slip',"me.pos=38;S.step='manage';S.dice=[1,2];S.claims=[{id:71,who:'p1',to:'b3',i:38,n:16400}];S.free=Date.now()+3900",''),
  ('manage',"me.pos=5;S.step='manage';S.dice=[1,3]",''),('others',"S.turn=S.players.findIndex(p=>p.id==='b2');S.step='roll'",''),('lots',"S.step='manage'","__cl.open({k:'lots'})"),('peek',"S.step='manage';","__cl.A.peek({dataset:{i:'4'}})"),('peek2',"S.step='roll';S.turn=S.players.findIndex(p=>p.id==='b2')","__cl.A.peek({dataset:{i:'38'}})"),('peek3',"me.pos=33;S.step='buy'","__cl.A.peek({dataset:{i:'18'}})"),('space',"S.step='manage'","__cl.A.unpeek();__cl.open({k:'space',i:4})"),
  ('trade',"S.step='manage'","__cl.A['trade-with']({dataset:{id:'b5'}});__cl.A['t-lot']({dataset:{k:'get',i:'7'}});__cl.A['t-lot']({dataset:{k:'give',i:'35'}});__cl.A['t-cash']({dataset:{k:'give',n:'1000'}})"),
- ('who',"S.step='manage'","__cl.open({k:'trade'});__cl.A.trade()"),('offer',"S.step='manage';S.trades=[{id:9,from:'b5',to:'p1',give:{cash:1500,lots:[23,24],pass:0},get:{cash:0,lots:[31],pass:0}}]","__cl.open({k:'offer',id:9})"),
+ ('trade2',"S.step='manage';me.passes=1;S.lots[18]={o:'b1',l:0,m:false}","__cl.A['trade-with']({dataset:{id:'b1'}})"),('trade3',"S.step='manage';me.passes=1","__cl.A['trade-with']({dataset:{id:'b1'}});document.querySelectorAll('[data-a=t-pass]').forEach(b=>b.click());document.querySelector('[data-a=t-stays]').click()"),
+ ('who',"S.step='manage'","__cl.open({k:'trade'});__cl.A.trade()"),('offer',"S.step='manage';me.passes=1;S.trades=[{id:9,from:'b5',to:'p1',give:{cash:1500,lots:['Lisbon','Havana'].map(__cl.G.at),pass:0},get:{cash:0,lots:[__cl.G.at('La Paz')],pass:1}}]","__cl.open({k:'offer',id:9})"),
  ('top',"S.step='roll'","__cl.world.setTop(true,true)"),
  ('news',"S.news=[{k:'dark',g:7,till:14},{k:'party',g:3,till:13}]",""),('paper',"S.step='manage'","__cl.step({t:'news',by:'b2',k:'storm',g:7,x:'A storm tears through Bright lights. Every building there loses a level.'},{seq:3,news:[],lots:__cl.D.lots})"),('need',"S.step='manage'","__cl.world.setTop(false,true);__cl.A.peek({dataset:{i:'6'}})"),('duty',"S.step='manage'","__cl.A.peek({dataset:{i:'15'}})"),('block',"__cl.A.unpeek();me.pos=32;delete S.lots[32];S.players.find(p=>p.id==='b2').name='Bartholomew1';S.lots[33]={o:'b2',l:0,m:false};S.lots[34]={o:'b2',l:0,m:false};S.step='buy'",''),('third',"__cl.A.unpeek();S.lots[7]=undefined;delete S.lots[7];me.pos=7;S.step='buy'",''),
  ('options',"S.step='manage'","__cl.open({k:'options'})"),('rules',"S.step='manage'","__cl.open({k:'rules'})"),
@@ -21,6 +22,8 @@ B=[('turn',"S.step='roll'",''),('buy',"me.pos=33;S.step='buy'",''),('auction',"m
  ('card',"S.step='manage'","__cl.step({t:'card',who:'p1',x:'Your aunt tucks some cash in with the holiday photos.',cash:500},{seq:3,lots:{}})"),
  ('full',"S.lots[7]={o:'p1',l:0,m:false};me.pos=7;S.step='manage'","__cl.step({t:'set',who:'p1',g:1,m:false},{seq:3,lots:{}})"),('full2',"S.step='manage'","__cl.step({t:'set',who:'b3',g:7,m:false},{seq:3,lots:{}})"),
  ('over',"S.phase='over';S.players.sort((a,b)=>b.cash-a.cash).forEach((p,i)=>{p.rank=i+1;p.worth=i==5?0:p.cash*2;p.out=i==5})",'')]
+# does the writing on any button stick out of it, or touch its edge? (The owner: "when a pass customs card is in your inventory the text is too long for the button")
+TIGHT="""()=>{const L=[];for(const b of document.querySelectorAll('button')){if(!b.offsetWidth||getComputedStyle(b).visibility==='hidden')continue;const r=b.getBoundingClientRect(),w=document.createTreeWalker(b,4);let l=1e9,t=1e9,x=-1e9,y=-1e9,n;while(n=w.nextNode()){if(!n.data.trim()||n.parentElement.closest('.badge,style,script')||getComputedStyle(n.parentElement).position==='absolute')continue;const R=document.createRange();R.selectNodeContents(n);for(const q of R.getClientRects())if(q.width){l=Math.min(l,q.left);t=Math.min(t,q.top);x=Math.max(x,q.right);y=Math.max(y,q.bottom)}}if(x<0)continue;const k=Math.min(l-r.left,r.right-x),v=Math.min(t-r.top,r.bottom-y);if(k<1||v<-1)L.push('tight: '+b.textContent.replace(/\\s+/g,' ').trim().slice(0,28)+' '+[k,v].map(q=>q.toFixed(1))+' in '+Math.round(r.width)+'x'+Math.round(r.height))}return [...new Set(L)]}"""
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--ignore-gpu-blocklist'])
     c=b.new_context(viewport={'width':w,'height':h},device_scale_factor=1.5,has_touch=True,is_mobile=True); g=c.new_page(); errs=[]
@@ -29,9 +32,12 @@ with sync_playwright() as p:
     for n,x,y in B:
         if only and n not in only: continue
         g.evaluate("x=>{const S=JSON.parse(JSON.stringify(T)),me=S.players.find(p=>p.id==='p1');eval(x);const o=document.getElementById('over');o.innerHTML='';document.getElementById('game').style.display='';__cl.shut();if(S.phase!=='over'){__cl.world.unparty();__cl.world.mode('play')}__cl.set(S)}",x)
-        if y: g.evaluate("y=>{eval(y)}",y)
+        if y:
+            try: g.evaluate("y=>{eval(y)}",y)
+            except Exception as e: print(n,'STUCK',str(e).split('\n')[0][:160]); continue
         g.wait_for_timeout(1500 if n in('card',) else 2300); f=f'/tmp/g_{n}.png'; g.screenshot(path=f); ims.append(Image.open(f).convert('RGB'))
         r=g.evaluate("""()=>{const r=[];document.querySelectorAll('.btn:not(.side),.fam button,.facts b,.ct,.pc .n,.pc .c,.mini,.seat .n,.rents div,.cash,h2,h3').forEach(e=>{if(!e.offsetWidth)return;if(e.scrollWidth>e.clientWidth+2)r.push('wide:'+e.textContent.slice(0,24)+' '+(e.scrollWidth-e.clientWidth));const b=e.getBoundingClientRect();if(b.right>innerWidth+1||b.left<-1)r.push('off side:'+e.textContent.slice(0,24))});const d=document.querySelector('#dock');if(d&&d.offsetHeight&&document.querySelector('#tops')){const a=document.querySelector('#tops').getBoundingClientRect(),c=d.getBoundingClientRect();if(innerHeight>innerWidth&&c.top-a.bottom<120)r.push('board room '+Math.round(c.top-a.bottom));if(innerWidth>innerHeight&&a.bottom>c.top)r.push('panels overlap '+Math.round(a.bottom-c.top))}const k=document.querySelector('#card .dc');if(k&&k.offsetHeight>innerHeight-70&&innerHeight>innerWidth)r.push('card tall '+k.offsetHeight);return r}""")
+        r+=g.evaluate(TIGHT)
         if r: print(n,r)
     print(w,h,'errors',errs); b.close()
 W,H=ims[0].size; cols=8 if h>w else 4; rows=-(-len(ims)//cols); S=Image.new('RGB',((W+10)*min(cols,len(ims)),(H+10)*rows),'#777')

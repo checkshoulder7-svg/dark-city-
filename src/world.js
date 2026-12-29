@@ -150,7 +150,7 @@ export function makeWorld(cv, { tap, low, onView } = {}) {
   // Turning and tilting always pivot on the middle of the screen, and the middle of the screen is the middle of the board unless somebody has slid it on purpose.
   const UP = Math.PI / 2, LOW = .13, rad = Math.PI / 360, v3 = new Vector3(), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) }
   const view = { x: 0, y: 0, z: 0, s: 9, p: 1, w: 0, f: 30, ox: 0, oy: 0 }, goal = { ...view }, rect = { l: 0, t: 0, r: 0, b: 0 }, seat = { x: 0, z: 0, k: 1, w: 0, p: 1 }, spin = { w: 0, p: 0 }, hand = { on: false, took: false, dp: 0 }
-  let low3 = null, over = null, top = 0, focus = null, rate = 3.4, orbit = 0, quarter = 0, before = null, away = false
+  let low3 = null, over = null, top = 0, focus = null, rate = 3.4, orbit = 0, before = null, stood = 0, away = false
   const roof = (x, z) => { // how high the camera has to stay to clear the city under it
     const r = Math.max(Math.abs(x), Math.abs(z)); let h = r < 2.8 ? roofline(x, z) + .4 : 1.15 + (.42 - 1.15) * smooth(2.8, 6.6, r); for (const k in plots) if (plots[k].lv >= 3) { const d = Math.hypot(x - PLOT[k][0], z - PLOT[k][1]); if (d < 1.1) h = Math.max(h, (heightOf(plots[k].lv) + .55) * (1 - smooth(.5, 1.1, d))) } return h
   }
@@ -192,10 +192,12 @@ export function makeWorld(cv, { tap, low, onView } = {}) {
   }
   const strayed = () => mode === 'play' && !focus && (Math.abs(seat.x) + Math.abs(seat.z) > .06 || Math.abs(seat.k - 1) > .03 || Math.abs(seat.w - level(seat.w)) > .03 || !top && Math.abs(seat.p - low3.p) > .05)
   const tellView = () => { const v = !!strayed(); if (v !== away || tellView.top !== top) { away = v; tellView.top = top; onView && onView(!!top, away) } }
-  const setTop = v => { // straight down, or back to wherever it was
-    v = v ? 1 : 0; spin.w = spin.p = 0; if (v === top) return; if (v) { before = { ...seat }; focus = null; Object.assign(seat, { x: 0, z: 0, k: 1, w: snug(seat.w), p: UP }) } else { Object.assign(seat, before || { x: 0, z: 0, k: 1, p: low3.p }, { w: seat.w }); if (seat.p > 1.38) seat.p = low3.p; before = null } top = v; rate = 5
+  const setTop = v => { // straight down with the names the right way up, or back to wherever it was
+    v = v ? 1 : 0; spin.w = spin.p = 0; if (v === top) return; const w = seat.w
+    if (v) { before = { ...seat }; focus = null; Object.assign(seat, { x: 0, z: 0, k: 1, w: stood = level(w), p: UP }) } else { Object.assign(seat, before || { x: 0, z: 0, k: 1, p: low3.p }, { w: before && Math.abs(w - stood) < .01 ? before.w : w }); if (seat.p > 1.38) seat.p = low3.p; before = null } // turned up there by hand: it stays turned
+    top = v; rate = Math.abs(seat.w - w) > 1 ? 3.4 : 5
   }
-  const recentre = () => { Object.assign(seat, { x: 0, z: 0, k: 1, w: level(seat.w), p: top ? UP : low3.p }); spin.w = spin.p = 0; focus = null; rate = 4 }
+  const recentre = () => { Object.assign(seat, { x: 0, z: 0, k: 1, w: level(seat.w), p: top ? UP : low3.p }); if (before) before.w = seat.w; spin.w = spin.p = 0; focus = null; rate = 4 }
   const roam = k => 5 * clamp((1 - k) / .5, 0, 1) // the closer in, the further it can be slid; zooming back out brings the middle back to the middle
   const tidy = () => { const m = roam(seat.k); seat.x = clamp(seat.x, -m, m); seat.z = clamp(seat.z, -m, m) }
   const take = () => { // zooming or sliding during your own move: the camera is yours from here
@@ -206,8 +208,8 @@ export function makeWorld(cv, { tap, low, onView } = {}) {
   // ---- drawing ----
   let last = 0, spent = [], idle = 0
   const faces = () => { for (let i = 0; i < N; i++) { const t = tiles[i], [w, h] = F.tileSize(i); t.cv = F.canvas(w, h); t.tex = raw(t.cv); t.u.map.value = t.tex; t.key = '' } paint() }
-  const face = i => { const b = BOARD[i], L = state && state.lots[i], o = L && state.players.find(p => p.id === L.o), t = tiles[i], st = { turn: quarter, up: side(i) === (quarter + 2) % 4, own: o && !L.m ? F.COLORS[o.c] : null, dim: !!(L && L.m), hot: L && !L.m ? newsOn(state, i).reduce((m, n) => n.k === 'party' ? m || 1 : -1, 0) : 0, text: b.p ? !L ? money(b.p) : L.m ? 'closed' : newsOn(state, i).some(n => n.k !== 'party') ? 'no rent' : b.k === 'svc' ? '\u00d7' + money(rent(state, i, 1)) : money(rent(state, i)) : b.k === 'layover' && state && state.opts.pot && state.pot ? money(state.pot) : '' }, k = JSON.stringify(st); if (t.key === k) return false; t.key = k; F.tileFace(t.cv, i, st); t.tex.needsUpdate = true; return true }
-  const paint = () => { todo.length = 0; for (let i = 0; i < N; i++) face(i) }, todo = []
+  const face = i => { const b = BOARD[i], L = state && state.lots[i], o = L && state.players.find(p => p.id === L.o), t = tiles[i], st = { up: side(i) === 2, own: o && !L.m ? F.COLORS[o.c] : null, dim: !!(L && L.m), hot: L && !L.m ? newsOn(state, i).reduce((m, n) => n.k === 'party' ? m || 1 : -1, 0) : 0, text: b.p ? !L ? money(b.p) : L.m ? 'closed' : newsOn(state, i).some(n => n.k !== 'party') ? 'no rent' : b.k === 'svc' ? '\u00d7' + money(rent(state, i, 1)) : money(rent(state, i)) : b.k === 'layover' && state && state.opts.pot && state.pot ? money(state.pot) : '' }, k = JSON.stringify(st); if (t.key === k) return false; t.key = k; F.tileFace(t.cv, i, st); t.tex.needsUpdate = true; return true }
+  const paint = () => { for (let i = 0; i < N; i++) face(i) } // the names are printed on the board. Until version 33 they turned to face you, a quarter at a time. (The owner: "make it so the names of the properties on the board don't follow the view")
   const resize = () => { const r = cv.getBoundingClientRect(), w = Math.max(1, r.width), h = Math.max(1, r.height), change = !low3 || w > h !== W.w > W.h; W.w = w; W.h = h; gl.setPixelRatio(W.dpr); gl.setSize(w, h, false); uFar.value.set(0, -1); solve(); aim(); if (change) { const t = top; top = 0; before = null; recentre(); if (t) setTop(1); aim(); Object.assign(view, goal) } }
   const frame = now => {
     if (dead) return; requestAnimationFrame(frame); if (document.visibilityState !== 'visible' || W.off) { last = now; return }
@@ -222,9 +224,6 @@ export function makeWorld(cv, { tap, low, onView } = {}) {
     if (mode === 'home') goal.w += .16 + Math.sin(clock.t * .07) * .30; if (mode === 'over') { orbit += dt * .10; goal.w += orbit } else orbit = 0
     const k = 1 - Math.exp(-dt * rate); for (const n in view) view[n] += (goal[n] - view[n]) * k
     shoot(view); cars.material.uniforms.uPx.value = W.h * W.dpr / (2 * Math.tan(view.f * rad)); U.uRight.value.set(Math.cos(view.w), 0, -Math.sin(view.w)); if (mode === 'play') tellView()
-    // which way round is it being looked at? turn the lettering to suit
-    if (mode === 'play') { const q = view.w / UP, d = q - Math.round(q / 1) , near4 = ((Math.round(q) % 4) + 4) % 4; if (near4 !== quarter && Math.abs(d) < .40) { quarter = near4; todo.length = 0; for (let i = 0; i < N; i++) todo.push((i + quarter * N / 4) % N) } } else if (quarter) { quarter = 0; settle(undefined, true); paint() }
-    for (let n = 0; todo.length && n < 4;) if (face(todo.shift())) n++
     const px = W.h / (2 * view.s), up = clamp((view.p - .8) / (UP - .8), 0, 1);
     const cur = state && state.phase === 'play' && state.players[state.turn]
     for (const id in pieces) { const o = pieces[id], a = o.show ?? o.sc; o.g.scale.setScalar(a); o.m.position.y = (o.y || 0) / a; const s = o.sq || 0; o.m.scale.set(1 + s * .3, 1 - s * .32, 1 + s * .3)
@@ -256,7 +255,7 @@ export function makeWorld(cv, { tap, low, onView } = {}) {
   const slide = (x0, y0, x1, y1) => { shoot(view); const a = ground(x0, y0), b = ground(x1, y1), dx = clamp(a[0] - b[0], -3, 3), dz = clamp(a[1] - b[1], -3, 3); shift(() => { seat.x += dx; seat.z += dz; tidy() }) }
   const zoom = f => shift(() => { seat.k = clamp(seat.k * f, kMin(), 1.25); tidy() }) // always toward the middle, so a pinch never knocks it sideways
   const pair = () => { const [a, b] = [...fingers.values()]; return { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, a: Math.atan2(b[1] - a[1], b[0] - a[0]) } }
-  const settle2 = () => { if (top) { if (seat.p < 1.42) { top = 0; before = null } else { shift(() => { seat.p = UP }); if (Math.abs(seat.w - snug(seat.w)) < .2) seat.w = snug(seat.w) } } else if (seat.p + spin.p * .13 > 1.42) { spin.p = spin.w = 0; const keep = { ...seat, p: low3.p }; top = 1; before = keep; seat.p = UP; if (Math.abs(seat.w - snug(seat.w)) < .45) seat.w = snug(seat.w); rate = 6 } tellView() } // near the top it clicks into the view from straight above
+  const settle2 = () => { if (top) { if (seat.p < 1.42) { top = 0; before = null } else { shift(() => { seat.p = UP }); if (Math.abs(seat.w - snug(seat.w)) < .2) seat.w = snug(seat.w) } } else if (seat.p + spin.p * .13 > 1.42) { spin.p = spin.w = 0; const keep = { ...seat, p: low3.p }; top = 1; before = keep; seat.p = UP; if (Math.abs(seat.w - snug(seat.w)) < .45) seat.w = snug(seat.w); stood = seat.w; rate = 6 } tellView() } // near the top it clicks into the view from straight above
   cv.addEventListener('contextmenu', e => e.preventDefault())
   cv.addEventListener('pointerdown', e => { fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 1) { still = true; x0 = e.clientX; y0 = e.clientY; t0 = e.timeStamp } else still = false; two = fingers.size === 2 ? { ...pair(), x1: 0, y1: 0, slid: false } : null; if (two) { two.x1 = two.x; two.y1 = two.y } hand.on = true; spin.w = spin.p = 0; try { cv.setPointerCapture(e.pointerId) } catch {} })
   cv.addEventListener('pointermove', e => {
@@ -289,8 +288,8 @@ export function makeWorld(cv, { tap, low, onView } = {}) {
   }
   const api = {
     el: cv, get top() { return !!top }, get away() { return away }, setTop(v, now) { setTop(v); if (now) { aim(); Object.assign(view, goal) } }, recentre() { recentre(); tellView() },
-    busy: () => tweens.size > 0 || live.length > 0 || flying.length > 0 || hand.on || spin.w || spin.p || todo.length > 0 || mode === 'home' || mode === 'over' || Math.abs(view.s - goal.s) / goal.s + Math.abs(view.p - goal.p) + Math.abs(view.w - goal.w) > .003 || Math.abs(view.x - goal.x) + Math.abs(view.z - goal.z) + Math.abs(view.y - goal.y) > .008,
-    resize, step, draw, info: () => ({ tall: cityU.uGrow.value, calls: gl.info.render.calls, triangles: gl.info.render.triangles, textures: gl.info.memory.textures }), peek: () => shoot(view), plot: i => PLOT[i], spot, view, goal, cam, pieces, W, dice, shown, tune, pick, hand, seat, plots, get low() { return low3 }, get quarter() { return quarter }, get focus() { return focus },
+    busy: () => tweens.size > 0 || live.length > 0 || flying.length > 0 || hand.on || spin.w || spin.p || mode === 'home' || mode === 'over' || Math.abs(view.s - goal.s) / goal.s + Math.abs(view.p - goal.p) + Math.abs(view.w - goal.w) > .003 || Math.abs(view.x - goal.x) + Math.abs(view.z - goal.z) + Math.abs(view.y - goal.y) > .008,
+    resize, step, draw, info: () => ({ tall: cityU.uGrow.value, calls: gl.info.render.calls, triangles: gl.info.render.triangles, textures: gl.info.memory.textures }), peek: () => shoot(view), plot: i => PLOT[i], spot, view, goal, cam, pieces, W, dice, shown, tune, pick, hand, seat, plots, tiles, get low() { return low3 }, get focus() { return focus },
     insets(l, t, r, b, now) { if (rect.l === l && rect.t === t && rect.r === r && rect.b === b) return; Object.assign(rect, { l, t, r, b }); if (low3) { solve(); aim(); if (now) Object.assign(view, goal) } },
     mode(m, now) { const was = mode; mode = m; if (m === 'home' !== (was === 'home')) { now = true; skyline(); if (cv.animate) cv.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: 'ease-out' }) } focus = null; hand.took = false; hand.dp = 0; rate = m === 'play' ? 2.8 : 2.2; if (m === 'play' && was !== 'play') { const t = top; top = 0; before = null; if (low3) { Object.assign(seat, { x: 0, z: 0, k: 1, w: 0, p: low3.p }); if (t) setTop(1) } } aim(); if (now) Object.assign(view, goal) },
     sync(S, now) { // match the table to the game exactly
