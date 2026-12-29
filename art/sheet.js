@@ -16,6 +16,7 @@ SHEETS.high = { t: 'From board height', s: 'Fruit', from: 18, cols: 3, h: 420, n
 SHEETS.mangoboard = { t: 'Mango', s: 'On the board', shots: ['mz1.png', 'mz2.png'], says: ['3D view', '2D view'] }
 SHEETS.names = { t: 'Names', s: 'Fixed to the board', shots: ['nq0.png', 'nq1.png'], says: ['Turned a little', 'Turned a quarter'] }
 SHEETS.pass = { t: 'Customs pass', s: 'Trade screen', shots: ['tp0.png', 'tp1.png'], says: ['Before', 'Now'] }
+SHEETS.tabs = { t: 'Who owns it', s: 'Rounded', shots: ['tq0.png', 'tq1.png'], says: ['Close up', '2D view'] }
 const S = SHEETS[location.search.slice(1)] || SHEETS.wood, Wd = 1080, w = Wd / S.cols, D = 2
 document.body.style.cssText = 'overflow:auto;background:#0b0c13;color:#e9e4da;font-family:"Overpass Variable"'; document.getElementById('c')?.remove()
 const box = document.createElement('div'); box.style.cssText = `width:${Wd}px;padding:44px 0 40px;box-sizing:border-box;background:linear-gradient(#12131d,#0a0b11)`; document.body.append(box)

@@ -12,7 +12,7 @@ return {n:b.length,all,board,line:b.length<2||(w?new Set(box.map(r=>r[0])).size<
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--ignore-gpu-blocklist']); E=[]
     H=5.9 # half the board: HALF + T in plan.js
-    for w,h,players in ((390,844,4),(360,640,4),(412,915,2),(320,568,6),(360,740,6),(844,390,4),(667,375,6),(932,430,2)):
+    for w,h,players in [q for q in ((390,844,4),(360,640,4),(412,915,2),(320,568,6),(360,740,6),(844,390,4),(667,375,6),(932,430,2)) if len(sys.argv)<2 or f'{q[0]}x{q[1]}' in sys.argv]: # since version 35 the owners' tabs get room too, which can cost a small sideways phone 4% when the strip is full
         c=b.new_context(viewport={'width':w,'height':h},has_touch=True,is_mobile=True); g=c.new_page(); g.on('pageerror',lambda x:E.append(str(x)[:200])); g.goto('http://localhost:8123/'); g.wait_for_function('window.__cl&&__cl.world',timeout=60000); g.wait_for_timeout(500); g.fill('#nm','Ann'); g.evaluate('document.activeElement.blur()')
         tap=lambda q: g.evaluate("q=>document.querySelector(q).click()",q); tap('[data-a=solo]'); g.wait_for_selector('[data-a=start]:not([disabled])'); time.sleep(.6)
         for _ in range(players,4): g.evaluate("(document.querySelector('[data-a=kick]')||{click(){}}).click()"); time.sleep(1)
@@ -21,7 +21,7 @@ with sync_playwright() as p:
         g.evaluate(SET,[0,False,True]); time.sleep(.9); base=g.evaluate(LOOK,H)['board']
         for n,offer,mail,ads in ((1,False,0,0),(3,False,0,0),(5,False,0,0),(5,True,0,0),(7,True,0,0),(0,False,1,0),(2,True,1,1),(3,True,5,3)):
             g.evaluate(SET,[n,offer,True,mail,ads]); time.sleep(4.4 if n in (1,5) and not offer else 3.9); s=g.evaluate(LOOK,H); mail=min(mail,players-1); size=lambda r:r[2]-r[0]
-            ok(s['n']==n+offer+(mail>0)+ads and s['line'] and not s['off'] and not s['onBoard'] and not s['on'] and not s['cut'] and size(s['board'])>=size(base)*(.88 if h<600 and w<h else .97),f"{w}x{h}, {players} players, {n} news{' and an offer' if offer else ''}{f', letters from {mail}' if mail else ''}{f', {ads} notices' if ads else ''}: strip {s['all']} board {s['board']} (was {base}) {[k for k in ('off','onBoard','on','cut') if s[k]] or ''}")
+            ok(s['n']==n+offer+(mail>0)+ads and s['line'] and not s['off'] and not s['onBoard'] and not s['on'] and not s['cut'] and size(s['board'])>=size(base)*(.88 if h<600 and w<h else .95),f"{w}x{h}, {players} players, {n} news{' and an offer' if offer else ''}{f', letters from {mail}' if mail else ''}{f', {ads} notices' if ads else ''}: strip {s['all']} board {s['board']} (was {base}) {[k for k in ('off','onBoard','on','cut') if s[k]] or ''}")
         if w in (390,844,320,667): g.screenshot(path=f'/tmp/strip_{w}.png')
         if w==390:
             g.evaluate(SET,[7,True,True]); time.sleep(3.9); s=g.evaluate(LOOK,H); print('     ',s['names']); 
