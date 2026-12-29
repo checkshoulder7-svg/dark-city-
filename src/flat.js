@@ -2,7 +2,7 @@
 import { BOARD, N, money, rent, newsOn } from './engine.js'
 import * as F from './faces.js'
 import { T as DEEP, HALF, PLOT, GARDENS, spot, side } from './plan.js'
-export const MARKS = [...'TBPKCGSUkqrbnpW', 'Tr', 'Sc', 'Gt', 'Pn', 'Dr', 'Ag', 'Ap', 'Pr', 'Ch', 'St', 'Pi', 'Gr', 'Ba', 'Wm', 'Or', 'BK', 'BQ', 'BR', 'BB', 'BN', 'BP'] // what stands for each piece on a phone without 3D
+export const MARKS = [...'TBPKCGSUkqrbnpW', 'Tr', 'Sc', 'Gt', 'Pn', 'Dr', 'Ag', 'Ap', 'Pr', 'Ch', 'St', 'Pi', 'Gr', 'Mg', 'Wm', 'Or', 'BK', 'BQ', 'BR', 'BB', 'BN', 'BP'] // what stands for each piece on a phone without 3D
 const ALL = 2 * (HALF + DEEP), at = (x, z, w, d) => { const g = .035; return `position:absolute;left:${(x - w / 2 + g / 2) / ALL * 100 + 50}%;top:${(z - d / 2 + g / 2) / ALL * 100 + 50}%;width:${(w - g) / ALL * 100}%;height:${(d - g) / ALL * 100}%` } // the same places as on the 3D board
 export function makeFlat(cv, { tap } = {}) {
   const box = document.createElement('div'); box.style.cssText = 'position:fixed;inset:0;display:none'; const g = document.createElement('div'); g.style.cssText = 'position:absolute'; box.append(g); cv.after(box); cv.style.display = 'none'

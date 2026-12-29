@@ -76,8 +76,8 @@ export class Geo {
 
 export const U = { uTime: { value: 0 }, uRight: { value: new Vector3(1, 0, 0) }, uNight: { value: 1 } } // shared by everything
 const VS = `
-attribute vec3 col; attribute vec4 f; uniform float uGrow,uLift; varying vec3 vC,vN,vW; varying vec4 vF; varying vec2 vU; varying float vY;
-void main(){ vec3 p=position; p.y*=uGrow; vY=p.y; vec4 w=modelMatrix*vec4(p,1.); vW=w.xyz; vN=mat3(modelMatrix)*normal; vC=col; vF=f; vU=uv; if(abs(normal.y)<.5&&f.y<90.){ vU.y*=uGrow; vF.y*=uGrow; } vec4 v=viewMatrix*w; v.xyz*=1.-uLift/max(length(v.xyz),2.); gl_Position=projectionMatrix*v; }` // uLift brings something forward without moving it on screen
+attribute vec3 col; attribute vec4 f; uniform float uGrow; varying vec3 vC,vN,vW; varying vec4 vF; varying vec2 vU; varying float vY;
+void main(){ vec3 p=position; p.y*=uGrow; vY=p.y; vec4 w=modelMatrix*vec4(p,1.); vW=w.xyz; vN=mat3(modelMatrix)*normal; vC=col; vF=f; vU=uv; if(abs(normal.y)<.5&&f.y<90.){ vU.y*=uGrow; vF.y*=uGrow; } gl_Position=projectionMatrix*viewMatrix*w; }`
 const FS = `
 precision highp float; uniform vec3 uOwn,uRight; uniform mat4 modelMatrix; uniform float uLit,uTime,uFade,uCity,uPop,uDeep,uHush,uKey,uPane; varying vec3 vC,vN,vW; varying vec4 vF; varying vec2 vU; varying float vY;
 vec3 sky(vec3 R){ // the night around a piece: warm streets below, the last ember on the left, the moon on the right, and one big soft lamp overhead, a little in front
@@ -139,20 +139,20 @@ void main(){
     vec2 e=min(vU,vF.xy-vU); float d=min(e.x,e.y), a=fwidth(d)+1e-5;
     if(k==1){
       float sd=floor(vF.w*4.+.5)*.25, st=fract(sd*.6180), ch=h1(vec2(sd,3.7)); vec2 z=st<.32?vec2(.050,.048):st<.52?vec2(.165,.044):st<.76?vec2(.034,.060):vec2(.042,.038);
-      vec2 g=vU/z, id=floor(g), q=fract(g), fw=fwidth(g); float lod=clamp(1.7-max(fw.x,fw.y)*1.8,0.,1.);
+      vec2 g=vU/z, id=floor(g), q=fract(g), fw=fwidth(g), lo=clamp(vec2(1.7,1.75)-fw*vec2(1.8,2.6),0.,1.); float lod=min(lo.x,lo.y);
       // some towers are nearly dark, some stretches of floors are busy, and now and then a whole floor is on
       float pt=h1(vec2(floor(id.y/6.),sd+2.3)), den=clamp(mix(.12,.66,ch*.45+pt*.55)+step(.91,h1(vec2(id.y,sd)))*.34,0.,.92), on=step(1.-den,h1(id+sd*7.13));
-      vec2 m=smoothstep(vec2(.16,.24),vec2(.16,.24)+fw,q)*(1.-smoothstep(vec2(.84,.78)-fw,vec2(.84,.78),q)); float in1=step(.012,e.x)*step(.012,e.y), mm=m.x*m.y;
+      vec2 m=smoothstep(vec2(.16,.24),vec2(.16,.24)+fw,q)*(1.-smoothstep(vec2(.84,.78)-fw,vec2(.84,.78),q)); float in1=step(.012,e.x)*step(.012,e.y), mm=m.x*m.y; vec2 jd=lo.y>.02?id:vec2(id.x,3.); float run=den*mix(.10,.92,h1(vec2(id.x+sd*3.1,9.7)))*m.x; // from high up the floors are too close together to tell apart, and each column of windows runs together into a streak of light
       o=mix(o,o*.55,mm*in1*lod);
-      vec3 warm=mix(vec3(.96,.64,.34),vec3(.93,.77,.55),h1(id*1.7+sd)); warm=mix(warm,vec3(.46,.61,.78),step(.89,h1(id*2.3+sd)));
-      o=mix(o,warm*(.46+.50*h1(id+5.1))*max(0.,1.-.22*uHush)*(1.+.75*smoothstep(.12,.50,max(fw.x,fw.y))),mix(den*.32,on*mm,lod)*in1); // small and far away, the lights carry a little further
+      vec3 warm=mix(vec3(.96,.64,.34),vec3(.93,.77,.55),h1(jd*1.7+sd)); warm=mix(warm,vec3(.46,.61,.78),step(.89,h1(jd*2.3+sd)));
+      o=mix(o,warm*(.46+.50*h1(jd+5.1))*max(0.,1.-.22*uHush)*(1.+.75*smoothstep(.12,.50,max(fw.x,fw.y))),mix(mix(den*.32,run,lo.x),on*mm,lod)*in1); // small and far away, the lights carry a little further
     }
     if(k!=8){ float l=1.-smoothstep(.006,.006+max(a,.004),d); vec3 r=o*1.45+.014; if(k==7){ l=max(l,(1.-smoothstep(.011,.011+a,d))*mine); r=mix(r,own*.66,mine*.9); } o=mix(o,r,l*.75); }
   }
   o+=(uOwn*.45+.18)*uPop;
   gl_FragColor=vec4(o,A);
 }`
-export const solid = (o = {}) => new ShaderMaterial({ vertexShader: VS, fragmentShader: FS, side: o.both ? DoubleSide : 0, transparent: !!o.clear, ...(o.pane === 1 ? { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor } : {}), uniforms: { ...U, uPane: { value: o.pane || 0 }, uOwn: { value: new Color(...rgb(o.own || '#8f7bff')) }, uLit: { value: o.lit ?? 1 }, uFade: { value: 1 }, uGrow: { value: 1 }, uCity: { value: o.city ?? 1 }, uPop: { value: 0 }, uDeep: { value: o.deep ?? .42 }, uHush: { value: 0 }, uKey: { value: o.key ?? 0 }, uLift: o.lift || { value: 0 } } })
+export const solid = (o = {}) => new ShaderMaterial({ vertexShader: VS, fragmentShader: FS, side: o.both ? DoubleSide : 0, transparent: !!o.clear, ...(o.pane === 1 ? { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor } : {}), uniforms: { ...U, uPane: { value: o.pane || 0 }, uOwn: { value: new Color(...rgb(o.own || '#8f7bff')) }, uLit: { value: o.lit ?? 1 }, uFade: { value: 1 }, uGrow: { value: 1 }, uCity: { value: o.city ?? 1 }, uPop: { value: 0 }, uDeep: { value: o.deep ?? .42 }, uHush: { value: 0 }, uKey: { value: o.key ?? 0 } } })
 // A piece, ready to stand somewhere. What's made of glass is drawn in two layers: the far wall, then the near one over it, so what's inside and behind shows through. (The owner: "make the fruits slightly more transparent".) Leaves are thin enough to be left as they are
 export const body = (g, o = {}) => {
   if (g.userData.wall === undefined) { const f = g.attributes.f, I = g.index.array, rest = [], near = [], part = L => { const q = new BufferGeometry(); for (const n in g.attributes) q.setAttribute(n, g.attributes[n]); q.setIndex(L); return q }

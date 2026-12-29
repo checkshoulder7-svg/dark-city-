@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nightopoly 2D view</title>
+<meta name="claude:search" content="A try-out page for a night-city property board game: the board seen from straight above, left in 3D so the towers rise toward you and can stand in front of the player pieces, and in the normal 3D view. Drag to turn, pinch to zoom, switch between an early and a late game, and move a piece along the board.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+/*FONTS*/
+:root{color-scheme:dark;--bg:#07080e;--card:#141622;--line:#262a3d;--ink:#ece7dc;--dim:#aaa7b6;--gold:#e7b877}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 'Overpass Variable',Overpass,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;opacity:0;transition:opacity .5s}
+canvas.on{opacity:1}
+header{position:fixed;left:18px;top:calc(12px + env(safe-area-inset-top));pointer-events:none}
+h1{margin:0;font:700 32px/1.05 'Big Shoulders',Impact,sans-serif}
+header p{margin:3px 0 0;color:var(--dim);font-size:14px;max-width:34ch}
+#panel{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);border-radius:22px 22px 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom));display:grid;gap:12px}
+.row{display:grid;grid-template-columns:68px minmax(0,1fr);align-items:center;gap:10px}
+.row>span{color:var(--dim);font-size:14px}
+.seg{display:flex;background:#0a0b12;border-radius:15px;padding:3px}
+.seg button{flex:1;height:42px;border-radius:12px;color:var(--dim);font-size:15px;white-space:nowrap}
+.seg [aria-pressed=true]{background:#34384f;color:var(--ink)}
+#main{grid-template-columns:minmax(0,1fr)}
+#main .seg button{height:50px;font-size:16px}
+#main [aria-pressed=true]{background:var(--gold);color:#1b1408;font-weight:600}
+#go{height:48px;border-radius:15px;border:1px solid #3a3f58;font-size:16px}
+#go:active{background:#23273a}
+#go:disabled{opacity:.45}
+#no{position:fixed;inset:0;display:none;place-items:center;padding:30px;text-align:center;color:var(--dim)}
+@media (orientation:landscape) and (max-height:560px){#panel{left:auto;top:0;width:340px;border:0;border-left:1px solid var(--line);border-radius:22px 0 0 22px;align-content:end}header{left:auto;right:14px;width:312px;z-index:1}}
+@media (min-width:760px){#panel{left:auto;right:24px;bottom:24px;width:380px;border:1px solid var(--line);border-radius:22px}header{left:auto;right:24px;top:22px;width:372px}}
+@media (orientation:landscape) and (max-height:560px) and (min-width:760px){#panel{right:0;bottom:0;width:340px;border-radius:22px 0 0 22px}header{right:14px;top:12px;width:312px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="The board. Drag to turn it, pinch to zoom"></canvas>
+<header><h1>2D view</h1><p>Drag to turn, pinch to zoom, like in the game.</p></header>
+<div id="panel">
+<div class="row" id="main"><div class="seg" role="group" aria-label="View"><button data-v="deep">2D view</button><button data-v="tilt">3D view</button></div></div>
+<div class="row"><span>Game</span><div class="seg" role="group" aria-label="Game"><button data-g="0">Early on</button><button data-g="1">Late</button></div></div>
+<button id="go">Move the knight</button>
+</div>
+<div id="no">This browser can’t show 3D graphics, so there is nothing to see here. Try it on your phone.</div>
+<script type="module">/*CODE*/</script>
+</body>
+</html>

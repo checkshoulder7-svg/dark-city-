@@ -229,7 +229,7 @@ function said(m) {
 // ---------- waiting room ----------
 const kindName = () => link.kind === 'online' ? 'Online game' : link.kind === 'solo' ? 'Against the computer' : 'Wi\u2011Fi game'
 // The pieces, on shelves: thirty-six in one grid is a lot to scroll through. On a phone held upright the chessmen come four to a row: king, queen, rook and bishop of each side, and between them the knights and pawns
-const RACKS = [['Music', [20, 17, 18, 19, 6, 5]], ['Chess', [8, 9, 10, 11, 12, 13, 34, 35, 30, 31, 32, 33]], ['Vehicles', [16, 0, 2, 1, 15]], ['Fruit', [21, 27, 23, 26, 29, 22, 25, 24, 28]], ['Classic', [3, 4, 7, 14]]]
+const RACKS = [['Music', [20, 17, 18, 19, 6, 5]], ['Chess', [8, 9, 10, 11, 12, 13, 34, 35, 30, 31, 32, 33]], ['Vehicles', [16, 0, 2, 1, 15]], ['Fruit', [21, 23, 26, 27, 29, 22, 25, 24, 28]], ['Classic', [3, 4, 7, 14]]]
 let rack = null // the shelf you're looking at, or null: the one your own piece is on
 const picker = (act, tk, c, used = [], big = false) => { const k = rack ?? Math.max(0, RACKS.findIndex(r => r[1].includes(tk))), L = RACKS[k][1], wide = innerWidth > innerHeight, n = !big || wide ? 6 : L.length > 9 ? 4 : L.length > 4 ? 3 : 2
   const rows = wide ? 2 : 3, room = wide ? innerHeight - 246 : innerHeight * .88 - 318, tall = big ? Math.max(rows * 52, Math.min(rows * 130, room)) : 0, w = Math.min((Math.min(innerWidth, 540) * (wide ? .84 : 1) - 34) / n - 6, (tall / rows - 6) * .86) | 0
