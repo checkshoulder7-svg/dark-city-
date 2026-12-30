@@ -30,9 +30,10 @@ if __name__=='__main__':
         for day in (True,False):
             print('-- all day' if day else '-- in one go'); a=Phone(p,'Ann',init=stub('Ann')).open(); z=Phone(p,'Bob',init=stub('Bob')).open(); got.clear()
             a.g.fill('#nm','Ann'); a.js("document.activeElement.blur()"); tap(a,'[data-a=new]'); a.g.wait_for_selector('.codebox .big'); code=a.g.inner_text('.codebox .big').strip(); z.g.fill('#nm','Bob'); z.js("document.activeElement.blur()"); tap(z,'[data-a=join]'); z.g.fill('#cd',code); tap(z,'[data-a=join-go]'); a.until('__cl.S&&__cl.S.players.length==2')
+            tap(a,'[data-a=options]'); time.sleep(.4)
             if day: tap(a,'[data-k=day][data-v=true]'); time.sleep(.4)
-            tap(a,'.two [data-a=bell]'); time.sleep(1.5); ok(a.js("__cl.S.players.find(p=>p.id===__cl.you).bell===true&&!!document.querySelector('.two .on')"),'switched on in the setup screen'); ok('8790' not in z.js("JSON.stringify(__cl.S)"),'nobody else is told the address')
-            tap(a,'[data-a=start]'); [x.g.wait_for_selector('#dock') for x in (a,z)]; time.sleep(1.5)
+            tap(a,'.sheet [data-a=bell]'); time.sleep(1.5); ok(a.js("__cl.S.players.find(p=>p.id===__cl.you).bell===true&&!document.querySelector('.sheet [data-a=bell]').className&&/Off/.test(document.querySelector('.sheet [data-a=bell]').innerText)"),'switched on in the setup screen'); ok('8790' not in z.js("JSON.stringify(__cl.S)"),'nobody else is told the address')
+            a.js("__cl.shut()"); time.sleep(.3); tap(a,'[data-a=start]'); [x.g.wait_for_selector('#dock') for x in (a,z)]; time.sleep(1.5)
             if day: ok(z.js("!!document.querySelector('.sheet [data-a=bell]')") and not a.js("!!document.querySelector('.sheet')"),'the one without them is asked once, the other is not'); tap(z,'.sheet [data-a=bell]'); time.sleep(1.2); ok(z.js("!document.querySelector('.sheet')&&__cl.S.players.every(p=>p.bell)"),'yes, notify me')
             else: z.js("__cl.A.menu()"); time.sleep(.3); tap(z,'.sheet [data-a=bell]'); time.sleep(1.2); ok(z.js("document.querySelector('.sheet [data-a=bell]').innerText").endswith('On'),'switched on in the settings'); z.js("__cl.shut()")
             ok(not got,'nothing is sent while they are looking'); m,o=(a,z) if a.js("__cl.S.players[__cl.S.turn].id===__cl.you") else (z,a); o.away(); time.sleep(1); ok(not got,'nor for switching away')
@@ -50,5 +51,5 @@ if __name__=='__main__':
                 m.js("__cl.A['leave-now']()"); time.sleep(.5); w.evaluate("async()=>{const [n]=await registration.getNotifications();const e=new NotificationEvent('notificationclick',{notification:n});let p;e.waitUntil=x=>{p=x};self.dispatchEvent(e);try{await p}catch{}}"); m.t0=time.time(); ok(m.until(f"__cl.link&&__cl.link.code==='{code}'&&__cl.screen==='game'",8) is not None,'tapping it goes to that game')
             a.close(); z.close()
         # said no
-        a=Phone(p,'Ann',init=stub('Ann')+"window.__say='denied';").open(); a.g.fill('#nm','Ann'); a.js("document.activeElement.blur()"); tap(a,'[data-a=new]'); a.g.wait_for_selector('.two [data-a=bell]'); tap(a,'.two [data-a=bell]'); time.sleep(.8); ok('blocked' in a.js("document.querySelector('#toast').innerText"),'blocked: says what to do'); a.close()
+        a=Phone(p,'Ann',init=stub('Ann')+"window.__say='denied';").open(); a.g.fill('#nm','Ann'); a.js("document.activeElement.blur()"); tap(a,'[data-a=new]'); a.g.wait_for_selector('[data-a=options]'); tap(a,'[data-a=options]'); a.g.wait_for_selector('.sheet [data-a=bell]'); tap(a,'.sheet [data-a=bell]'); time.sleep(.8); ok('blocked' in a.js("document.querySelector('#toast').innerText"),'blocked: says what to do'); a.close()
     print('all good' if not bad else f'{bad} BAD')

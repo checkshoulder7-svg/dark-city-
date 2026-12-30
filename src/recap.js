@@ -3,6 +3,7 @@ import * as G from './engine.js'
 const B = G.BOARD, $ = G.money, top = o => Object.entries(o || {}).sort((a, b) => b[1] - a[1])[0]
 export function story(D, nm) { // nm: a player's name, or "You"
   const H = D.hist || [], w = D.players.findIndex(p => p.rank === 1), p = D.players[w]; if (w < 0 || H.length < 4) return ''
+  if (D.opts.teams) { const T = D.players.filter(q => q.rank === 1), o = T.filter(q => q.out); return `${G.TEAMS[p.team]} won it: ${T.map(nm).sort((a, b) => (b === 'You') - (a === 'You')).join(' and ')}${o.length === 1 ? `, though ${nm(o[0]) === 'You' ? 'you were' : nm(o[0]) + ' was'} out before the end` : ''}.` }
   const up = h => h.slice(1).filter(v => v > 0), at = h => up(h).filter(v => v > h[w + 1]).length + 1, me = nm(p), was = me === 'You' ? 'were' : 'was'; let from = H[H.length - 1][0], low = 0
   for (let k = H.length - 1; k > 0 && at(H[k]) === 1; k--) from = H[k][0]
   for (const h of H.slice(0, -1)) if (h[0] >= 3 && up(h).length > 2 && at(h) === up(h).length) low = h[0]

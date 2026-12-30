@@ -1,5 +1,5 @@
 // Dark City: the rules. No screen, no network. The same file runs on the phone that hosts a Wi-Fi game and on the server.
-export const PROTO = 6 // goes up whenever the board or the rules change, so phones on different versions never share a game
+export const PROTO = 7 // goes up whenever the board or the rules change, so phones on different versions never share a game
 // All money is in thousands: 20000 is $20M. Everything stays a multiple of 10, so it always prints cleanly.
 export const START_CASH = 10000, /* the owner: "almost never see auctions". It was 20000 */ PAYDAY = 2500, FEE = 500, MAXP = 6, TOP = 4, TOKENS = 36
 export const LEVELS = ['Shops', 'Low-rise', 'Mid-rise', 'High-rise', 'Skyscraper']
@@ -85,9 +85,9 @@ export const MAIL = [
   { x: 'Flight cancelled. Enjoy the layover.', to: LAYOVER }
 ]
 
-// Late news changes the rules for the whole city, and never picks on anybody.
-// From version 14 (the owner wanted events that also touch full sets, so a game stays open) to 27 more than half was a blow to whoever was doing best. "They're ticking people off. Big players feel like they're getting cheated with too many disadvantages. Honestly the disadvantages also just make the game drag out" (the owner, version 28).
-// Since version 38 there is no storm, power cut or underdog money in it at all: news is for everybody, postcards are personal (the owner: "flesh out the late news and postcards so they aren't redundant", and "into the normal game too"). What it costs the leader is measured in tests/fair.mjs.
+// Late news changes the city. Most of it is for everybody.
+// From version 14 (the owner wanted events that also touch full sets, so a game stays open) to 27 more than half was a blow to whoever was doing best. "They're ticking people off. Big players feel like they're getting cheated with too many disadvantages. Honestly the disadvantages also just make the game drag out" (the owner, version 28). Since then there is less of it, never two rounds in a row, and nobody is hit twice within four.
+// Version 38 brought fog, land rushes, open borders and no signal, and took the storm, the power cut and the underdog's money out. That was a misunderstanding: "Oh no oops I didn't mind those sorry didn't want that removed" (the owner). They're back since version 39. What it all costs the leader is measured in tests/fair.mjs.
 // t: its name. x: what it says. {g} a set, {c} a city, {p} whoever is at customs.
 export const NEWS = [
   { k: 'party', t: 'Festival', x: 'Everybody wants to go to {g}. Rent there is doubled for two rounds.' },
@@ -103,22 +103,27 @@ export const NEWS = [
   { k: 'rush', t: 'Land rush', x: 'Everybody suddenly wants a plot in {c}. It goes to auction right now.' },
   { k: 'open', t: 'Open borders', x: 'Customs lets everybody out. {p}' },
   { k: 'mute', t: 'No signal', x: 'The phones are dead, so no rent alerts for a whole round. Watch your cities, and tap one to collect.' },
-  { k: 'check', t: 'Inspectors', x: 'Building inspectors, everywhere, all at once. $100K for every level you\u2019ve built.' }
+  { k: 'check', t: 'Inspectors', x: 'Building inspectors, everywhere, all at once. $100K for every level you\u2019ve built.' },
+  { k: 'grant', t: 'Underdog', x: 'The bank bets on the underdog. {p} gets $2M.' },
+  { k: 'grant', t: 'Underdog', x: 'A rich stranger likes {p}\u2019s style. {p} gets $2M.' },
+  { k: 'dark', t: 'Power cut', x: 'The power is out all over {g}. No rent there for a whole round.' },
+  { k: 'dark', t: 'Power cut', x: 'Somebody dug up every street in {g}. No rent there for a whole round.' },
+  { k: 'storm', t: 'Storm', x: 'A storm hits {g}. One building there loses a level.' },
+  { k: 'storm', t: 'Storm', x: 'Somebody in {g} used the cheap concrete. One building there loses a level.' }
 ]
 export const LEVY = 100, GRANT = 2000, BONUS = 500
 // The arsenal, an experiment the host can switch on (the owner: "each player having an arsenal and a way to get arsenal cards. These cards could be used to attack other players. I wanna keep it fair feeling").
 // Postcards bring one card each ("rare, about 3 each"). One a turn, before you roll; three in your hand; safe for a full round after a hit. No card takes a city or knocks anybody out.
 export const ARMS = [
   { k: 'wreck', t: 'Wrecking crew', kind: 'hit', who: 'Any building', when: 'Before you roll', x: 'One building loses a level. Its owner gets half the cost back.' },
-  { k: 'train', t: 'Wrong train', kind: 'hit', who: 'Any player', when: 'Before you roll', x: 'Send a player to a square you pick. It costs them $2M at most.' },
-  { k: 'globe', t: 'Spin the globe', kind: 'hit', who: 'Any player', when: 'Before you roll', x: 'Send a player to a random square. It costs them $2M at most.' },
+  { k: 'train', t: 'Wrong train', kind: 'hit', who: 'Any player', when: 'Before you roll', x: 'Send a player to a random square. They pay whatever it costs there.' }, // the owner: "Make it send a player of your choice to a random square. Forget the 2 mill." Spin the globe did the same, and is gone
   { k: 'bulb', t: 'Power cut', kind: 'hit', who: 'Any full set', when: 'Before you roll', x: 'One full set earns no rent for a round.' },
   { k: 'umbrella', t: 'Insurance', kind: 'block', who: 'You', when: 'By itself', x: 'Stops the next attack on you, even when you\u2019re away.' },
   { k: 'letter', t: 'Return to sender', kind: 'block', who: 'You', when: 'By itself', x: 'The next attack on you hits whoever played it.' },
   { k: 'case', t: 'First class', kind: 'self', who: 'You', when: 'Instead of a roll', x: 'Go to any square instead of rolling.' },
   { k: 'shades', t: 'Dark glasses', kind: 'self', who: 'You', when: 'Before you roll', x: 'Next time you land, the landlord gets no alert.' }
 ]
-export const HAND = 3, CAP = 2000, arm = k => ARMS.find(c => c.k === k)
+export const HAND = 3, arm = k => ARMS.find(c => c.k === k)
 // A public notice: one player pays, it's printed like the news, and everybody sees it. (The owner: "make it cost like 250k. Everybody will see that one. Make it look something like a news card")
 export const NOTICE = 250, WORDS = 120, reading = x => Math.min(6500, 2600 + 35 * x.length) // what it costs, how long it may be, and how long the card stays up
 export const plain = (x, n) => [...String(x ?? '').replace(/[\u0000-\u001f\u007f\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]+/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, n).join('').trim() // what somebody typed, on one line
@@ -129,7 +134,7 @@ export const ROUNDS = [15, 25, 40, 0], CASH = [10000, 15000, 20000, 30000]
 export const HUSH = 5000 // and this long when nobody told them, because they have to see it for themselves
 export const GRACE = 2800 // how long a landlord always gets to notice, before the visitor may move on
 export const TIMES = [0, 30, 60, 120] // seconds for a whole turn
-export const defaults = () => ({ rounds: 0, /* to the end, unless the host changes it (the owner asked) */ auction: true, pot: true, /* fines wait on Layover for whoever lands there (the owner: on by default, December 29) */ arms: false, /* the arsenal */ timer: 0, day: false, /* all day: it waits for everybody, however long they take */ ask: true, desk: true, /* whoever is out runs the news (the owner: "make it an option, some people don't like it"). Games from before version 22 don't say, and have it */ cash: START_CASH })
+export const defaults = () => ({ rounds: 0, /* to the end, unless the host changes it (the owner asked) */ auction: true, pot: true, /* fines wait on Layover for whoever lands there (the owner: on by default, December 29) */ arms: false, /* the arsenal */ teams: false, dealt: false, goals: false, /* all four are experiments, off unless the host turns them on */ timer: 0, day: false, /* all day: it waits for everybody, however long they take */ ask: true, desk: true, /* whoever is out runs the news (the owner: "make it an option, some people don't like it"). Games from before version 22 don't say, and have it */ cash: START_CASH })
 
 function rnd(S) { // mulberry32, kept in the state so a saved game carries on the same way
   let t = (S.rng = (S.rng + 0x6d2b79f5) | 0)
@@ -142,7 +147,7 @@ const shuffled = (S, a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i-
 
 // What the recap at the end is made of: every round's standings (`hist`), and a few running totals (`tally`)
 const blank = () => ({ rent: {}, bill: null, slid: {}, held: {}, via: {}, deal: null, saved: {}, ed: {} })
-const fresh = () => ({ turn: 0, step: 'roll', dice: null, dbl: 0, lots: {}, deck: [], auction: null, dues: [], claims: [], free: 0, trades: [], round: 1, pot: 0, news: [], paper: [], desk: null, ed: null, stays: [], hist: [], tally: blank(), log: [], bt: {}, notices: [], hits: {}, hands: {}, arms: [], safe: {}, dim: {}, used: false })
+const fresh = () => ({ turn: 0, step: 'roll', dice: null, dbl: 0, lots: {}, deck: [], auction: null, dues: [], claims: [], free: 0, trades: [], round: 1, pot: 0, news: [], paper: [], desk: null, ed: null, stays: [], hist: [], tally: blank(), log: [], bt: {}, notices: [], hits: {}, hands: {}, arms: [], safe: {}, dim: {}, used: false, goals: {}, paid: {} })
 export const create = seed => ({ v: PROTO, phase: 'lobby', rng: seed | 0, opts: defaults(), players: [], host: null, tid: 1, seq: 0, ev: [], evMs: 0, actAt: 0, began: 0, ...fresh() })
 export const P = (S, id) => S.players.find(p => p.id === id)
 export const cur = S => S.players[S.turn]
@@ -196,7 +201,7 @@ export const waiting = S => S.phase !== 'play' || S.auction || held(S) ? null : 
 const myTurn = (S, id) => cur(S).id === id && !S.auction && !held(S) && !S.dues.length
 
 // how long the phones take to show each thing, so nobody's computer player runs ahead of the picture
-const MS = { roll: 1650, card: 2700, pay: 650, buy: 900, tow: 2000, sold: 1300, out: 1700, climb: 1900, turn: 450, build: 450, deal: 800, news: 3600, got: 2700, arm: 3800, wreck: 900, slip: 1000, claim: 0, set: 1300, stay: 1400, desk: 700 }
+const MS = { roll: 1650, card: 2700, pay: 650, buy: 900, dealt: 4200, goal: 3400, tow: 2000, sold: 1300, out: 1700, climb: 1900, turn: 450, build: 450, deal: 800, news: 3600, got: 2700, arm: 3800, wreck: 900, slip: 1000, claim: 0, set: 1300, stay: 1400, desk: 700 }
 function ev(S, t, o) { S.ev.push({ t, ...o }); S.evMs += (MS[t] || 0) + (t === 'auction' && o.rush ? 3200 : 0) + (t === 'move' ? o.jump ? 1700 : Math.min(12, Math.abs(o.n)) * 128 + 420 : 0) }
 function say(S, x, who) { S.log.push({ x, who }); if (S.log.length > 60) S.log.shift() }
 const $ = money
@@ -205,7 +210,7 @@ function give(S, id, n, why) { const p = P(S, id); p.cash += n; ev(S, 'pay', { t
 const add = (o, k, n) => { o[k] = (o[k] || 0) + n }
 const mark = S => { const h = S.hist; h.push([S.round, ...S.players.map(p => p.out ? 0 : worth(S, p.id))]); if (h.length > 160) S.hist = h.filter((_, i) => i % 2 === 0 || i === h.length - 1) }
 function bill(S, who, to, i, n) { // somebody asked for rent, and it counts whether or not they can pay it
-  const T = S.tally; add(T.rent, i, n); if (!T.bill || n > T.bill.n) T.bill = { who, to, i, n, r: S.round }; if (T.via[i] && T.via[i].who === to) T.via[i].n += n
+  const T = S.tally, H = S.paid[to] ||= []; if (!H.includes(who)) H.push(who); add(T.rent, i, n); if (!T.bill || n > T.bill.n) T.bill = { who, to, i, n, r: S.round }; if (T.via[i] && T.via[i].who === to) T.via[i].n += n
 }
 const bank = (S, i) => { const T = S.tally, v = T.via[i]; delete T.via[i]; if (v && v.n > (T.deal ? T.deal.n : 0)) T.deal = { ...v, i } } // a city that once changed hands in a trade moves on: was that the trade of the game so far?
 function owe(S, who, to, n, why) { if (n > 0) S.dues.push({ who, to: to || null, n, why }) }
@@ -223,7 +228,7 @@ function settle(S) {
     S.dues.shift()
   }
 }
-const dutyFee = (S, p) => { const L = S.lots[DUTY]; owe(S, p.id, L && !L.m && L.o !== p.id ? L.o : null, FEE, 'the customs fee') }
+const dutyFee = (S, p) => { const L = S.lots[DUTY]; owe(S, p.id, L && !L.m && !mates(S, L.o, p.id) ? L.o : null, FEE, 'the customs fee') }
 
 function tow(S, p) {
   add(S.tally.held, p.id, 1); ev(S, 'tow', { who: p.id, from: p.pos }); p.pos = CUSTOMS; p.held = 1; S.dbl = 0; S.step = 'manage'
@@ -243,6 +248,7 @@ function land(S, p) {
   if (b.p) {
     const L = S.lots[i]
     if (!L) { S.step = 'buy'; return }
+    if (L.o !== p.id && mates(S, L.o, p.id)) return say(S, `${p.name} stays with ${P(S, L.o).name} in ${b.n}`, p.id) // partners
     if (L.o !== p.id && !L.m) {
       const n = rent(S, i, S.dice ? S.dice[0] + S.dice[1] : 7), o = P(S, L.o); if (!n) return say(S, `${p.name} lands in ${b.n}, where nobody can ask for rent right now`, p.id)
       const s = S.stays.find(s => s.to === p.id && s.c.includes(i))
@@ -276,7 +282,7 @@ function mail(S, p) {
 // there are always two headlines on it, and they pick one whenever they like. It goes to print when the next round starts, or when somebody lands on Late news, whichever comes first.
 // Nobody waits for them, except when somebody has just landed there and nothing is picked yet. Several take turns, whoever went out first begins. In an all-day game the computer does it all.
 // Bad news never comes two rounds in a row, and nobody is hit twice within SPARE rounds, whoever is picking. Once everybody but two is out (`late`) there is none at all, and no help for the one behind either, or the longest games would get longer still.
-const BAD = ['check', 'dark', 'storm', 'strike'], SPARE = 4 // only the inspectors are left; the others are in games from before version 38.  // strike: "no rent for {p}", only in games from before version 28
+const BAD = ['check', 'dark', 'storm', 'strike'], SPARE = 4 // strike: "no rent for {p}", only in games from before version 28
 const since = (S, id) => S.round - ((S.hits || {})[id] ?? -9), late = S => S.players.length > 2 && alive(S).length === 2, quiet = S => late(S) ? [...BAD, 'grant', 'fog'] : Object.values(S.hits || {}).some(r => S.round - r < 2) ? BAD : []
 const floors = (S, id) => lotsOf(S, id).reduce((n, i) => n + S.lots[i].l, 0), owner = (S, g) => (S.lots[members[g].find(i => S.lots[i])] || {}).o // who a power cut or a storm would hit: both need buildings or a full set, so all three have one owner
 const target = (S, o) => o.who || (o.g !== undefined ? owner(S, o.g) : o.k === 'check' ? alive(S).map(q => [floors(S, q.id), q.id]).sort((a, b) => b[0] - a[0])[0][1] : null) // inspectors go for everybody, but mostly for whoever has built the most
@@ -301,7 +307,7 @@ function can(S, o) { // could this story still happen?
   return o.k === 'dark' ? c.length === 3 && hasSet(S, S.lots[c[0]].o, c[0]) && !busy : o.k === 'storm' ? up : o.k === 'party' ? c.some(i => !S.lots[i].m) && !busy : o.k === 'grant' ? !q.out && !late(S) : o.k === 'check' ? owns.some(i => S.lots[i] && S.lots[i].l) : o.k === 'bonus' ? GROUPS.some((_, g) => hasSet(S, owner(S, g), members[g][0])) : !busy
 }
 const alerts = S => S.opts.ask && !S.opts.day // rent has to be asked for at all
-export const title = n => (NEWS.find(c => c.k === n.k) || {}).t || { dark: 'Power cut', storm: 'Storm', strike: 'Rent strike', grant: 'Underdog money' }[n.k] // the last four come from a card, or from games before version 38
+export const title = n => (NEWS.find(c => c.k === n.k) || {}).t || { strike: 'Rent strike' }[n.k]
 export const headline = (S, n) => n.x || NEWS.find(c => c.k === n.k).x.replace('{g}', GROUPS[n.g]).replace(/\{p\}/g, n.who ? P(S, n.who).name : '') // news from before version 16 didn't keep its words
 export const brief = x => x.replace('for two rounds', 'this round').replace('for a whole round', 'this round') // an edition at the start of a round is about that round only. With one every round, anything longer would pile up and drag the game out
 function print(S, o, by, ed, early) {
@@ -320,17 +326,18 @@ function draw(S, no = [], out = S.desk ? S.desk.a.map(o => o.j) : []) { // the n
   const not = [...no, ...quiet(S)], fair = id => since(S, id) >= SPARE, roll = L => L[Math.floor(rnd(S) * L.length)], cities = GROUPS.map((_, g) => members[g])
   const levels = g => cities[g].some(i => S.lots[i] && S.lots[i].l), whole = g => { const L = S.lots[cities[g][0]]; return L && hasSet(S, L.o, cities[g][0]) ? L.o : null }, busy = g => S.news.some(n => n.g === g), all = GROUPS.map((_, g) => g), back = []
   for (let t = 0; t < NEWS.length * 2; t++) {
-    if (!S.paper.length) S.paper = shuffled(S, NEWS.map((_, i) => i).filter(i => !back.includes(i) && !out.includes(i))); const j = S.paper.pop(), c = NEWS[j], o = { j, k: c.k }; if (j === undefined) break; if (not.includes(c.k)) { back.push(j); continue }
+    if (!S.paper.length) S.paper = shuffled(S, NEWS.map((_, i) => i).filter(i => !back.includes(i) && !out.includes(i))); const j = S.paper.pop(), c = NEWS[j]; if (!c) break; const o = { j, k: c.k }; if (not.includes(c.k)) { back.push(j); continue }
     if (c.k === 'dark') { const L = all.filter(g => whole(g) && fair(whole(g)) && !busy(g)); if (!L.length) continue; o.g = roll(L); o.span = 1 }
     else if (c.k === 'storm') { const L = all.filter(g => levels(g) && fair(owner(S, g))); if (!L.length) continue; o.g = roll(L) }
     else if (c.k === 'party') { const L = all.filter(g => !busy(g) && cities[g].some(i => S.lots[i] && !S.lots[i].m)); if (!L.length) continue; o.g = roll(L); o.span = 2 }
     else if (c.k === 'check') { if (!all.some(levels) || !fair(target(S, o))) continue }
     else if (c.k === 'bonus') { if (!all.some(whole)) continue }
     else if (c.k === 'rush') { const L = owns.filter(i => BOARD[i].k === 'lot' && !S.lots[i]); if (!L.length || !S.opts.auction || S.opts.day || S.round < 2) continue; o.i = roll(L) } // any free city, not the next one somebody lands on (the owner: "I think it should be a random plot instead")
+    else if (c.k === 'grant') { if (S.round < 3) continue; o.who = alive(S).sort((a, b) => worth(S, a.id) - worth(S, b.id))[0].id }
     else if (c.k === 'open') { if (!alive(S).some(q => q.held)) continue }
     else if (c.k === 'mute') { if (!alerts(S) || S.round < 3 || S.news.some(n => n.k === 'mute')) continue; o.span = 1 }
     else { if (S.news.some(n => n.k === c.k)) continue; o.span = 2 }
-    o.x = c.x.replace('{g}', GROUPS[o.g]).replace('{c}', o.i === undefined ? '' : BOARD[o.i].n); S.paper.unshift(...back); return o
+    o.x = c.x.replace('{g}', GROUPS[o.g]).replace('{c}', o.i === undefined ? '' : BOARD[o.i].n).replace(/\{p\}/g, o.who ? P(S, o.who).name : '{p}'); S.paper.unshift(...back); return o
   }
   S.paper.unshift(...back); return null
 }
@@ -349,13 +356,15 @@ function nextTurn(S) {
   if (begin && editors(S).length) { if (S.desk && S.desk.n >= 0) press(S, null, true); else openDesk(S) } // a new round, a new edition
   S.turn = k; if (S.players[k].bot) prune(S, t => t.late && t.from === S.players[k].id, true) // a computer takes back what nobody answered when its next turn comes
   else prune(S, t => t.from === S.players[k].id && S.round - (t.r ??= S.round) >= 2, 'late') // and a person's offer runs out after two rounds, or somebody could say yes to one that's long forgotten
-  S.used = false; if (S.auction) S.auction.turn = true; else ev(S, 'turn', { who: S.players[k].id }); settle(S)
+  S.used = false; if (S.auction) S.auction.turn = true; else ev(S, 'turn', { who: S.players[k].id }); reached(S, S.players[k]); settle(S)
 }
-function checkOver(S) { if (S.phase === 'play' && alive(S).length < 2) { finish(S); return true } return S.phase === 'over' }
+function checkOver(S) { if (S.phase === 'play' && sides(S) < 2) { finish(S); return true } return S.phase === 'over' }
 function finish(S) {
   S.phase = 'over'; S.auction = null; S.desk = null; S.dues = []; S.claims = []; S.trades = []; const h = S.hist[S.hist.length - 1]; if (h && h[0] >= S.round) S.hist.pop(); mark(S); for (const i in S.tally.via) bank(S, i)
+  if (S.opts.rounds) for (const p of alive(S)) reached(S, p) // the last chance for a secret goal
   const left = alive(S).sort((a, b) => worth(S, b.id) - worth(S, a.id))
   left.forEach((p, i) => { p.rank = i + 1; p.worth = worth(S, p.id) })
+  if (S.opts.teams) { const sum = t => S.players.filter(q => q.team === t).reduce((n, q) => n + (q.out ? 0 : q.worth), 0), last = t => Math.min(...S.players.filter(q => q.team === t).map(q => q.rank)), T = [...new Set(S.players.map(q => q.team))].sort((a, b) => sum(b) - sum(a) || last(a) - last(b)); for (const q of S.players) q.rank = T.indexOf(q.team) + 1; ev(S, 'over', { who: left.find(q => q.rank === 1).id, team: T[0] }); return say(S, `${TEAMS[T[0]]} wins`, left[0].id) } // both of them win, also whoever was out before the end
   ev(S, 'over', { who: left[0].id }); say(S, `${left[0].name} wins`, left[0].id)
 }
 function fold(S, p, to) {
@@ -373,6 +382,33 @@ function fold(S, p, to) {
   settle(S)
   if (cur(S) === p) nextTurn(S)
 }
+// ---- game modes: experiments, like the arsenal ----
+// Teams of two: partners pay each other no rent, can't play cards on each other, and win or lose together, also when one of them is out before the end.
+export const TEAMS = ['Uptown', 'Downtown', 'Riverside'] // the first two seats are a team, and so on
+export const mates = (S, a, b) => a === b || !!S.opts.teams && P(S, a) && P(S, b) && P(S, a).team === P(S, b).team
+export const mate = (S, id) => S.opts.teams ? S.players.find(q => q.id !== id && q.team === P(S, id).team) : undefined
+const sides = S => S.opts.teams ? new Set(alive(S).map(q => q.team)).size : alive(S).length // who is still in it against each other
+// Dealt cities: everybody starts with one cheap, one middling and one dear city, never two of a set. Whoever gets the cheaper ones gets the difference in money.
+function dealOut(S) {
+  const band = [[0, 1, 2], [3, 4, 5], [6, 7]].map(G => shuffled(S, G.flatMap(g => members[g]))), got = S.players.map(q => [q.id, band.map(b => b.pop())]), sum = L => L.reduce((n, i) => n + BOARD[i].p, 0), top = Math.max(...got.map(([, L]) => sum(L)))
+  for (const [id, L] of got) { for (const i of L) S.lots[i] = { o: id, l: 0, m: false }; P(S, id).cash += top - sum(L) } ev(S, 'dealt', { L: got }); say(S, 'Everybody is dealt three cities')
+}
+// Secret goals: one each, and only you see yours. Whoever has done theirs when their turn comes round gets paid for it, and then everybody sees what it was.
+// n: what it pays. The harder ones pay more: in 300 games between computers, who don't even try, 73% collected from everybody and 13% had both Winnipeg and Tokyo
+const cityCount = (S, id, f) => lotsOf(S, id).filter(i => BOARD[i].k === 'lot' && f(i))
+export const GOALS = [
+  { k: 'hubs', t: 'Night traveller', x: 'Own the Night Train, the Red-eye and the Last Ferry.', n: 4000, f: (S, id) => [countIn(S, id, HUBS[0]), 3] },
+  { k: 'sets', t: 'Globetrotter', x: 'Own a city in six different sets.', n: 4000, f: (S, id) => [new Set(cityCount(S, id, () => true).map(i => BOARD[i].g)).size, 6] },
+  { k: 'top', t: 'High life', x: 'Build a skyscraper.', n: 3000, f: (S, id) => [Math.max(0, ...lotsOf(S, id).map(i => S.lots[i].l)), TOP] },
+  { k: 'two', t: 'Double act', x: 'Own two full sets.', n: 2000, f: (S, id) => [GROUPS.filter((_, g) => hasSet(S, id, members[g][0])).length, 2] },
+  { k: 'ten', t: 'Big landlord', x: 'Own ten cities.', n: 4000, f: (S, id) => [cityCount(S, id, () => true).length, 10] },
+  { k: 'rich', t: 'Deep pockets', x: 'Have twice the money you started with, in cash.', n: 4000, f: (S, id) => [Math.max(0, P(S, id).cash), S.opts.cash * 2], money: true },
+  { k: 'ends', t: 'Winnipeg to Tokyo', x: 'Own both Winnipeg and Tokyo.', n: 5000, f: (S, id) => [['Winnipeg', 'Tokyo'].filter(n => { const L = S.lots[at(n)]; return L && L.o === id }).length, 2] },
+  { k: 'all', t: 'Everybody pays', x: 'Collect rent from every other player.', n: 1500, f: (S, id) => { const L = S.players.filter(q => !mates(S, q.id, id)), H = (S.paid || {})[id] || []; return [L.filter(q => H.includes(q.id)).length, L.length] } }
+]
+export const goalOf = k => GOALS.find(g => g.k === k)
+export const progress = (S, id, k) => goalOf(k).f(S, id)
+function reached(S, p) { const g = S.opts.goals && S.goals[p.id]; if (!g || g.r || p.out) return; const G = goalOf(g.k), [a, b] = G.f(S, p.id); if (a < b) return; g.r = S.round; ev(S, 'goal', { who: p.id, k: g.k, n: G.n }); say(S, `${p.name} reveals a secret goal: ${G.t}`, p.id); give(S, p.id, G.n, 'a secret goal') }
 // ---- the arsenal ----
 const handOf = (S, id) => S.hands[id] ||= []
 export const isSafe = (S, id) => (S.safe || {})[id] >= S.round
@@ -382,12 +418,11 @@ function deal(S, p) { // a postcard brings a card. Nobody else is told which (`v
   ev(S, 'got', { who: p.id, c, full }); say(S, full ? `${p.name} finds a card, but their hand is full` : `${p.name} finds a card`, p.id)
 }
 const wreckable = (S, i) => { const L = S.lots[i]; return !!L && L.l > 0 && canSell(S, L.o, i) } // the tallest in its set, so the three stay even
-export const targets = (S, id, k) => k === 'wreck' ? owns.filter(i => wreckable(S, i) && S.lots[i].o !== id && !isSafe(S, S.lots[i].o)) : k === 'bulb' ? GROUPS.map((_, g) => g).filter(g => { const o = owner(S, g); return o && o !== id && !isSafe(S, o) && hasSet(S, o, members[g][0]) && !S.news.some(n => n.g === g && n.k === 'dark') }) : k === 'case' ? BOARD.map((_, i) => i).filter(i => i !== P(S, id).pos) : alive(S).filter(q => q.id !== id && !isSafe(S, q.id)).map(q => q.id)
-const worst = (S, id) => lotsOf(S, id).filter(i => !S.lots[i].m).sort((a, b) => rent(S, b) - rent(S, a))[0] // the city nobody wants to land on
-function drop(S, p, i, from) { // somebody is put down on a square by a card: rent and tax cost CAP at most and never more than they have, and they pass no payday
+export const targets = (S, id, k) => k === 'wreck' ? owns.filter(i => wreckable(S, i) && !mates(S, S.lots[i].o, id) && !isSafe(S, S.lots[i].o)) : k === 'bulb' ? GROUPS.map((_, g) => g).filter(g => { const o = owner(S, g); return o && !mates(S, o, id) && !isSafe(S, o) && hasSet(S, o, members[g][0]) && !S.news.some(n => n.g === g && n.k === 'dark') }) : k === 'case' ? BOARD.map((_, i) => i).filter(i => i !== P(S, id).pos) : alive(S).filter(q => !mates(S, q.id, id) && !isSafe(S, q.id)).map(q => q.id)
+function drop(S, p, i, from) { // somebody is put down on a square by a card: rent and tax as always, but never more than the money they have, so no card knocks anybody out. They pass no payday
   const b = BOARD[i], L = S.lots[i]; p.held = 0; ev(S, 'move', { who: p.id, from: p.pos, to: i, n: (i - p.pos + N) % N || N, jump: true, card: true }); p.pos = i
-  const pay = (n, to, why) => { n = Math.min(n, CAP, Math.floor(Math.max(0, p.cash) / 10) * 10); if (!n) return; if (to) bill(S, p.id, to, i, n); owe(S, p.id, to, n, why); settle(S) }
-  if (L && L.o !== p.id && !L.m) pay(rent(S, i), L.o, `rent in ${b.n}`); else if (b.k === 'tax') pay(taxFor(S, p.id), null, 'property tax'); else if (b.k === 'search') { const d = S.dbl, t = S.step; tow(S, p); S.dbl = d; S.step = t } else if (b.k === 'layover') land(S, p)
+  const pay = (n, to, why) => { n = Math.min(n, Math.floor(Math.max(0, p.cash) / 10) * 10); if (!n) return; if (to) bill(S, p.id, to, i, n); owe(S, p.id, to, n, why); settle(S) }
+  if (L && !L.m && !mates(S, L.o, p.id)) pay(rent(S, i), L.o, `rent in ${b.n}`); else if (b.k === 'tax') pay(taxFor(S, p.id), null, 'property tax'); else if (b.k === 'search') { const d = S.dbl, t = S.step; tow(S, p); S.dbl = d; S.step = t } else if (b.k === 'layover') land(S, p)
 }
 function playCard(S, p, a, go, now) {
   const H = handOf(S, p.id), c = arm(a.c); if (!c || !H.includes(a.c)) return 'You don\u2019t have that card.'
@@ -398,13 +433,12 @@ function playCard(S, p, a, go, now) {
     go(); spend(S, p, a.c); ev(S, 'arm', { who: p.id, c: a.c, i: a.i }); say(S, `${p.name} flies first class to ${BOARD[a.i].n}`, p.id); S.dice = null; S.step = 'manage'; goTo(S, p, a.i); afterMove(S, now); return
   }
   const T = targets(S, p.id, a.c), aim = a.c === 'wreck' ? a.i : a.c === 'bulb' ? a.g : a.id; if (!T.includes(aim)) return isSafe(S, a.c === 'wreck' ? (S.lots[a.i] || {}).o : a.c === 'bulb' ? owner(S, a.g) : a.id) ? 'They were just hit. They\u2019re safe for a round.' : 'That isn\u2019t something you can pick.'
-  if (a.c === 'train' && (!whole(a.i) || !BOARD[a.i] || a.i === P(S, a.id).pos)) return 'Pick a square to send them to.'
   const o = P(S, a.c === 'wreck' ? S.lots[a.i].o : a.c === 'bulb' ? owner(S, a.g) : a.id), Q = handOf(S, o.id), j = Q.findIndex(k => k === 'umbrella' || k === 'letter'), shield = j < 0 ? null : Q.splice(j, 1)[0], back = shield === 'letter', v = back ? p : o
   go(); spend(S, p, a.c); S.safe[o.id] = S.round + 1; add(S.tally.shots ||= {}, p.id, 1); let i = a.i, g = a.g // whoever is aimed at is safe for a round, also when it bounced
-  if (back) { if (a.c === 'wreck') i = owns.filter(k => S.lots[k] && S.lots[k].o === p.id && wreckable(S, k)).sort((x, y) => rent(S, y) - rent(S, x))[0]; if (a.c === 'bulb') g = GROUPS.map((_, k) => k).filter(k => owner(S, k) === p.id && hasSet(S, p.id, members[k][0])).sort((x, y) => rent(S, members[y][2]) - rent(S, members[x][2]))[0]; if (a.c === 'train') i = worst(S, o.id) ?? a.i }
-  if (a.c === 'globe') do i = Math.floor(rnd(S) * N); while (i === v.pos)
-  const miss = back && (a.c === 'wreck' && i === undefined || a.c === 'bulb' && g === undefined || a.c === 'train' && i === p.pos) // it came back, and there's nothing to hit
-  ev(S, 'arm', { who: p.id, c: a.c, to: o.id, i: a.c === 'globe' && shield === 'umbrella' ? undefined : i, g, ...(shield ? { shield } : {}), ...(miss ? { miss } : {}) }); say(S, `${p.name} plays ${c.t} on ${o.name}`, p.id)
+  if (back) { if (a.c === 'wreck') i = owns.filter(k => S.lots[k] && S.lots[k].o === p.id && wreckable(S, k)).sort((x, y) => rent(S, y) - rent(S, x))[0]; if (a.c === 'bulb') g = GROUPS.map((_, k) => k).filter(k => owner(S, k) === p.id && hasSet(S, p.id, members[k][0])).sort((x, y) => rent(S, members[y][2]) - rent(S, members[x][2]))[0] }
+  if (a.c === 'train') do i = Math.floor(rnd(S) * N); while (i === v.pos)
+  const miss = back && (a.c === 'wreck' && i === undefined || a.c === 'bulb' && g === undefined) // it came back, and there's nothing to hit
+  ev(S, 'arm', { who: p.id, c: a.c, to: o.id, i: a.c === 'train' && shield === 'umbrella' ? undefined : i, g, ...(shield ? { shield } : {}), ...(miss ? { miss } : {}) }); say(S, `${p.name} plays ${c.t} on ${o.name}`, p.id)
   if (shield) say(S, back ? `${o.name} sends it back${miss ? ', but there\u2019s nothing to hit' : ''}` : `${o.name} is insured. Nothing happens`, o.id); if (shield === 'umbrella' || miss) return
   if (a.c === 'wreck') { S.lots[i].l--; ev(S, 'wreck', { who: v.id, i, l: S.lots[i].l }); give(S, v.id, sellValue(i), 'the damage') }
   else if (a.c === 'bulb') S.news.push({ k: 'dark', g, till: S.round + 1, x: `${p.name} cut the power in ${GROUPS[g]}. No rent there for a whole round.` })
@@ -417,9 +451,8 @@ function botCard(S, id) { // what a computer would do with its hand right now
     const T = targets(S, id, c), sum = g => members[g].reduce((n, i) => n + rent(S, i), 0)
     if (c === 'wreck') { const b = by(T, i => { const L = S.lots[i], was = rent(S, i); L.l--; const v = was - rent(S, i); L.l++; return v }); if (b && b[0] >= 1500) return { t: 'card', c, i: b[1] } }
     if (c === 'bulb') { const b = by(T, sum); if (b && b[0] >= 3000) return { t: 'card', c, g: b[1] } }
-    if (c === 'train') { const i = worst(S, id), n = i === undefined ? 0 : Math.min(CAP, rent(S, i)), b = by(T.filter(q => P(S, q).pos !== i), q => Math.min(n, P(S, q).cash)); if (b && b[0] >= 1000) return { t: 'card', c, id: b[1], i } }
-    if (c === 'globe' && S.round > 5) { const b = by(T, q => worth(S, q)); if (b) return { t: 'card', c, id: b[1] } }
-    if (c === 'shades' && !S.dim[id]) { let n = 0; for (let k = 2; k < 13; k++) { const i = (p.pos + k) % N, L = S.lots[i]; if (L && L.o !== id && !L.m) n += rent(S, i) * (6 - Math.abs(7 - k)) / 36 } if (n >= 700) return { t: 'card', c } }
+    if (c === 'train' && S.round > 5) { const b = by(T, q => worth(S, q)); if (b) return { t: 'card', c, id: b[1] } }
+    if (c === 'shades' && !S.dim[id]) { let n = 0; for (let k = 2; k < 13; k++) { const i = (p.pos + k) % N, L = S.lots[i]; if (L && !L.m && !mates(S, L.o, id)) n += rent(S, i) * (6 - Math.abs(7 - k)) / 36 } if (n >= 700) return { t: 'card', c } }
     if (c === 'case' && !p.held) { const b = by(owns.filter(i => !S.lots[i] && BOARD[i].k === 'lot' && p.cash >= BOARD[i].p * 1.1), i => { const f = members[BOARD[i].g], m = f.filter(j => S.lots[j] && S.lots[j].o === id).length, t = f.map(j => S.lots[j] && S.lots[j].o).filter(o => o && o !== id); return m === 2 ? 3 : t.length === 2 && t[0] === t[1] ? 2 : 0 }); if (b && b[0]) return { t: 'card', c, i: b[1] }; if (S.round > 15 && payday(S) && p.pos) return { t: 'card', c, i: 0 } }
   }
   return null
@@ -508,15 +541,18 @@ function move(S, id, a, now) {
       if (CASH.includes(o.cash)) S.opts.cash = o.cash
       if (TIMES.includes(o.timer)) { S.opts.timer = o.timer; if (o.timer) S.opts.day = false }
       if (typeof o.day === 'boolean') { S.opts.day = o.day; if (o.day) S.opts.timer = 0 }
-      for (const k of ['auction', 'pot', 'ask', 'desk', 'arms']) if (typeof o[k] === 'boolean') S.opts[k] = o[k]
+      for (const k of ['auction', 'pot', 'ask', 'desk', 'arms', 'teams', 'dealt', 'goals']) if (typeof o[k] === 'boolean') S.opts[k] = o[k]
       return
     }
     if (T === 'bot') { if (S.players.length >= MAXP) return 'Six players is the most.'; go(); const free = BOTS.filter(n => !S.players.some(q => q.name === n)); let k = 1; while (P(S, 'b' + k)) k++; return addPlayer(S, 'b' + k, free[0], true, { tk: (Math.floor((now || 0) / 7) + S.players.length * 11) % TOKENS }) } // a computer player takes any piece that's free
+    if (T === 'team') { const i = S.players.findIndex(q => q.id === a.id), n = S.players.length, j = (i + 2) % Math.max(2, n - n % 2); if (i < 0 || n < 3 || j === i) return 'Not now.'; go();[S.players[i], S.players[j]] = [S.players[j], S.players[i]]; return } // changes seats with somebody in the next team
     if (T === 'kick') { if (a.id === id || !P(S, a.id)) return 'Nobody to remove.'; go(); S.players = S.players.filter(q => q.id !== a.id); return }
     if (T === 'start') {
       if (S.players.length < 2) return 'You need at least two players.'
-      go(); S.phase = 'play'; S.players = shuffled(S, S.players); S.players.forEach(q => { Object.assign(q, { cash: S.opts.cash, pos: 0, held: 0, passes: 0, out: false }); delete q.rank; delete q.worth })
-      Object.assign(S, fresh(), { began: now }); S.hist.push([0, ...S.players.map(q => q.cash)])
+      if (S.opts.teams && ![4, 6].includes(S.players.length)) return 'Teams of two need four or six players.'
+      go(); S.phase = 'play'; if (S.opts.teams) S.players.forEach((q, k) => { q.team = k >> 1 }); else S.players.forEach(q => { delete q.team }); S.players = shuffled(S, S.players); S.players.forEach(q => { Object.assign(q, { cash: S.opts.cash, pos: 0, held: 0, passes: 0, out: false }); delete q.rank; delete q.worth })
+      if (S.opts.teams) { const T = [0, 1, 2].map(t => S.players.filter(q => q.team === t)), O = shuffled(S, T.filter(t => t.length)); S.players = [...O.map(t => t[0]), ...O.map(t => t[1])] } // the teams take turns
+      Object.assign(S, fresh(), { began: now }); if (S.opts.dealt) dealOut(S); if (S.opts.goals) { const G = shuffled(S, GOALS.map(g => g.k)); S.players.forEach((q, k) => { S.goals[q.id] = { k: G[k] } }) } S.hist.push([0, ...S.players.map(q => S.opts.dealt ? worth(S, q.id) : q.cash)])
       ev(S, 'turn', { who: S.players[0].id }); say(S, `${S.players[0].name} goes first`); return
     }
     return 'Not now.'
@@ -600,7 +636,7 @@ function move(S, id, a, now) {
     go(); L.m = false; p.cash -= clearCost(i); ev(S, 'mort', { who: id, i }); return
   }
   if (T === 'settle') { if (!short) return 'You don\u2019t owe anything.'; if (p.cash < due.n) return `You\u2019re still ${$(due.n - p.cash)} short.`; go(); settle(S); return }
-  if (T === 'fold') { go(); fold(S, p, short ? due.to : null); return }
+  if (T === 'fold') { go(); fold(S, p, short ? due.to : (mate(S, id) || {}).id); return } // whoever stops without owing anything leaves it all to their partner
 
   if (!myTurn(S, id)) return 'It isn\u2019t your turn.'
   if (T === 'fee' || T === 'pass') {
@@ -661,7 +697,7 @@ function gain(S, t, id) { // what the trade is worth to id, minus a share of wha
   for (const i of t.get.lots) c.lots[i] = { ...c.lots[i], o: t.from }
   const mine = t.from === id ? t.get : t.give, theirs = t.from === id ? t.give : t.get
   const cash = mine.cash - theirs.cash + (mine.pass - theirs.pass) * 500 + .45 * comfort(S, c.lots, o, mine.stay) - .6 * comfort(S, c.lots, id, theirs.stay)
-  return hold(c, id) - a0 + cash - .22 * Math.max(0, hold(c, o) - b0 - cash)
+  const theirsNow = hold(c, o) - b0 - cash; return hold(c, id) - a0 + cash + (mates(S, id, o) ? .5 * theirsNow : -.22 * Math.max(0, theirsNow)) // what helps a partner helps you
 }
 function comfort(S, lots, by, stay) { // roughly what free stays with somebody are worth: how often they'd come up in the rest of the game, times the rent there
   let w = 0; for (const g in stay || {}) {
@@ -670,9 +706,9 @@ function comfort(S, lots, by, stay) { // roughly what free stays with somebody a
     w += uses * climb(S) * c.reduce((n, i) => n + BOARD[i].r[c.length === members[g].length ? Math.max(2, lots[i].l) : 0], 0) / c.length
   } return w
 }
-function threat(S, id) { let m = 0; for (const i of owns) { const L = S.lots[i]; if (L && L.o !== id) m = Math.max(m, rent(S, i)) } return m }
+function threat(S, id) { let m = 0; for (const i of owns) { const L = S.lots[i]; if (L && !mates(S, L.o, id)) m = Math.max(m, rent(S, i)) } return m }
 const wantUpTo = (S, id, i) => {
-  const f = family(i), mine = countIn(S, id, i), rival = Math.max(0, ...S.players.filter(q => q.id !== id && !q.out).map(q => countIn(S, q.id, i)))
+  const f = family(i), mine = countIn(S, id, i), rival = Math.max(0, ...S.players.filter(q => !mates(S, q.id, id) && !q.out).map(q => countIn(S, q.id, i)))
   return BOARD[i].p * (1 + (f.length < 2 ? 0 : (mine === f.length - 1 ? .9 : mine ? .25 : 0) + (rival === f.length - 1 ? .45 : 0)))
 }
 export function lateMove(S, id) { // the clock ran out: pay what's owed, otherwise roll if it hasn't been done, buy nothing, and end
@@ -726,7 +762,7 @@ export function answers(S, now) { // computer players' replies to offers and auc
   if (S.auction) {
     const x = S.auction
     for (const p of alive(S)) {
-      if (!p.bot || p.id === x.by || x.no.includes(p.id)) continue
+      if (!p.bot || p.id === x.by || x.no.includes(p.id) || x.by && mates(S, x.by, p.id)) continue // nobody bids against their partner
       const max = Math.min(wantUpTo(S, p.id, x.i) * (.8 + ((S.seq * 7 + p.c * 13 + x.i) % 10) / 25), p.cash - Math.min(2000, 500 + threat(S, p.id) * .2))
       const step = x.bid < 800 ? 100 : x.bid < 2600 ? 200 : 300
       if (x.bid + step <= max && x.bid + step >= 100) return [p.id, { t: 'bid', n: x.bid + step }, 900 + ((S.seq * 37) % 900)]
@@ -745,11 +781,12 @@ const OLD36 = () => { const L = BOARD.map((_, i) => i).filter(i => BOARD[i].k !=
 export function upgrade(S) {
   if (S && S.v === 3) S = board40(S); if (S && S.v === 4) S = { ...S, v: 5, desk: null, ed: null, stays: [], hist: S.phase === 'play' ? [[S.round - 1, ...S.players.map(p => p.out ? 0 : worth(S, p.id))]] : [], tally: blank(), began: S.actAt } // version 16: the news desk, free stays, the recap
   if (S && S.v === 5) S = { ...S, v: 6, opts: { ...S.opts, arms: false }, paper: [], desk: null, hands: {}, arms: [], safe: {}, dim: {}, used: false, hits: S.hits || {} } // version 38: other headlines, the arsenal
+  if (S && S.v === 6) { const T = L => (L || []).map(k => k === 'globe' ? 'train' : k); S = { ...S, v: 7, opts: { ...S.opts, teams: false, dealt: false, goals: false }, paper: [], desk: null, goals: {}, paid: {}, arms: T(S.arms), hands: Object.fromEntries(Object.entries(S.hands || {}).map(([k, L]) => [k, T(L)])) } } // version 39: one card fewer, game modes, three headlines back
   return S
 }
 function board40(S) {
   const to = OLD36(), T = i => to[i], side = s => ({ ...s, lots: s.lots.map(T) })
   return { ...S, v: 4, news: [], paper: [], lots: Object.fromEntries(Object.entries(S.lots).map(([i, L]) => [T(+i), L])), players: S.players.map(p => ({ ...p, pos: T(p.pos) })), claims: (S.claims || []).map(c => ({ ...c, i: T(c.i) })), auction: S.auction && { ...S.auction, i: T(S.auction.i) }, trades: (S.trades || []).map(t => ({ ...t, give: side(t.give), get: side(t.get) })), ev: [], evMs: 0 }
 }
-export function view(S, pid) { const { rng, deck, bt, paper, ed, hist, tally, nope, hits, arms, hands, dim, ...o } = S; if (S.opts.arms) { o.hand = (hands || {})[pid] || []; o.cards = Object.fromEntries(S.players.map(p => [p.id, ((hands || {})[p.id] || []).length])); o.dim = !!(dim || {})[pid]; o.ev = S.ev.map(e => e.t === 'got' && e.who !== pid ? { ...e, c: undefined } : e) } if (S.phase === 'over') Object.assign(o, { hist, tally }); if (o.desk && o.desk.who !== pid) { const { a, n, ...d } = o.desk; o.desk = d } // only the person at the desk sees what's on it
+export function view(S, pid) { const { rng, deck, bt, paper, ed, hist, tally, nope, hits, arms, hands, dim, goals, paid, ...o } = S; if (S.opts.goals && goals) { o.goal = goals[pid] && { ...goals[pid], at: S.phase === 'play' && !(P(S, pid) || {}).out ? progress(S, pid, goals[pid].k) : undefined }; o.goals = Object.fromEntries(Object.entries(goals).filter(([, g]) => g.r || S.phase === 'over')) } if (S.opts.arms) { o.hand = (hands || {})[pid] || []; o.cards = Object.fromEntries(S.players.map(p => [p.id, ((hands || {})[p.id] || []).length])); o.dim = !!(dim || {})[pid]; o.ev = S.ev.map(e => e.t === 'got' && e.who !== pid ? { ...e, c: undefined } : e) } if (S.phase === 'over') Object.assign(o, { hist, tally }); if (o.desk && o.desk.who !== pid) { const { a, n, ...d } = o.desk; o.desk = d } // only the person at the desk sees what's on it
   o.claims = S.claims.map(({ id, who, to, i, n, q }) => ({ id, who, to, i, n, ...(q ? { q } : {}) })); return o }

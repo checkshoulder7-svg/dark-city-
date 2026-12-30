@@ -1,0 +1,22 @@
+# teams of two, dealt cities and secret goals on two phones in one online game: modes_ui.py [WxH]
+import sys,time
+from playwright.sync_api import sync_playwright
+W,H=(int(x) for x in (sys.argv[1] if len(sys.argv)>1 else '390x844').split('x')); bad=0; U='http://localhost:8123/?server=http://localhost:8787'
+def ok(c,t):
+    global bad; bad+=not c; print(('ok   ' if c else 'BAD  ')+t,flush=True)
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--ignore-gpu-blocklist']); E=[]
+    def phone(n):
+        c=b.new_context(viewport={'width':W,'height':H},has_touch=True,is_mobile=True); g=c.new_page(); g.on('pageerror',lambda e:E.append(n+' '+str(e)[:300])); g.goto(U); g.wait_for_function('window.__cl&&__cl.world',timeout=60000); time.sleep(.5); g.fill('#nm',n); g.evaluate('document.activeElement.blur()'); return g
+    tap=lambda g,q: g.evaluate('q=>document.querySelector(q).click()',q); line=lambda g: g.inner_text('.opts').replace('\n',' | ')
+    a=phone('Ann'); tap(a,'[data-a=new]'); a.wait_for_selector('.codebox .big',timeout=30000); code=a.inner_text('.codebox .big').strip(); z=phone('Bob'); tap(z,'[data-a=join]'); z.fill('#cd',code); tap(z,'[data-a=join-go]'); z.wait_for_selector('.codebox .big'); a.wait_for_function('__cl.S.players.length==2')
+    tap(a,'[data-a=bot]'); a.wait_for_function('__cl.S.players.length==3'); tap(a,'[data-a=options]'); time.sleep(.5)
+    for k in ('teams','dealt','goals'): tap(a,f'.labs [data-k={k}][data-v=true]'); a.wait_for_function(f'__cl.S.opts.{k}===true')
+    tap(a,'.sheet .fixed [data-a=shut]'); time.sleep(.5); ok(all(x in line(z) for x in ('teams of two','dealt cities','secret goals')),'the friend sees them: '+line(z)); ok(a.evaluate("document.querySelector('.lob>.btn:last-child,.lob [data-a=start],.lob .hot').disabled") and 'four or six' in a.inner_text('.lob'),'three can’t start as teams, and it says why')
+    tap(a,'[data-a=bot]'); a.wait_for_function('__cl.S.players.length==4'); time.sleep(.3); t0=a.evaluate("__cl.S.players.map(p=>p.name).join()"); ok(z.evaluate("document.querySelectorAll('.sidehd').length")==2 and not z.evaluate("!!document.querySelector('[data-a=team]')"),'two teams, and only the host can move people'); tap(a,"[data-a=team]"); time.sleep(.5); ok(a.evaluate("__cl.S.players.map(p=>p.name).join()")!=t0,f'moved: {t0} is now '+a.evaluate("__cl.S.players.map(p=>p.name).join()"))
+    tap(a,'[data-a=start]'); [g.wait_for_selector('.sheet .gcd',timeout=30000) for g in (a,z)]; time.sleep(1); A,Z=a.inner_text('.sheet'),z.inner_text('.sheet'); ok('How you start' in A and 'How you start' in Z,'both are told how they start'); ok(a.evaluate("document.querySelectorAll('.tri>div').length")==3,'with their three cities'); ok(a.evaluate("__cl.S.goal.k!==undefined&&!Object.keys(__cl.S.goals||{}).length") and z.evaluate("!Object.keys(__cl.S.goals||{}).length"),'nobody is sent anybody else’s goal'); z.screenshot(path=f'/tmp/mu_intro_{W}.png')
+    over=a.evaluate("(()=>{const s=document.querySelector('.sheet .in');return [s.scrollWidth-s.clientWidth,[...s.querySelectorAll('b,h3,p')].filter(e=>e.scrollWidth>e.clientWidth+1&&getComputedStyle(e).display!=='inline').map(e=>e.innerText).join()]})()"); ok(over[0]<=0 and not over[1],f'and it all fits {over}')
+    tap(z,'.sheet .fixed [data-a=shut]'); time.sleep(.3); z.reload(); z.wait_for_function("window.__cl&&__cl.screen==='game'",timeout=30000); time.sleep(1.2); ok(not z.evaluate("!!document.querySelector('.tri')"),'opening the game again doesn’t repeat it'); tap(a,'.sheet .fixed [data-a=shut]'); time.sleep(.4)
+    ok(a.evaluate("document.querySelectorAll('#tops .tm').length")==3 and a.evaluate("!!document.querySelector('.mine .tm')"),'everybody wears their team’s letter'); ok(a.evaluate("!!document.querySelector('#nw .gl')"),'the goal sits with the news: '+a.inner_text('#nw .gl')); tap(a,'#nw .gl'); time.sleep(.4); ok('secret goal' in a.inner_text('.sheet').lower(),'and opens with a tap'); tap(a,'.sheet [data-a=shut]')
+    m=a.evaluate("(()=>{const S=__cl.S,me=S.players.find(p=>p.id===__cl.you),q=S.players.find(p=>p.team===me.team&&p.id!==me.id);__cl.open({k:'player',id:q.id});return q.name})()"); time.sleep(.4); ok('Your partner' in a.inner_text('.sheet'),f'{m} is my partner'); tap(a,'.sheet [data-a=shut]'); ok(not E,f'no errors {E[:3]}'); b.close()
+print('all good' if not bad else f'{bad} BAD'); sys.exit(1 if bad else 0)
