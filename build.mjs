@@ -2,10 +2,10 @@
 import { build } from 'esbuild'
 import fs from 'fs'
 import { createHash } from 'crypto'
-const test = process.argv[2] === 'test', V = JSON.parse(fs.readFileSync('src/version.json'))
-const SITE = V.site, SERVER = V.server, out = test ? 'out' : 'site'
+const test = process.argv[2] === 'test', TRY = process.argv[2] === 'try', V = JSON.parse(fs.readFileSync('src/version.json'))
+const SITE = V.site, SERVER = V.server, out = TRY ? 'try' : test ? 'out' : 'site'
 fs.mkdirSync(out, { recursive: true })
-const js = (await build({ entryPoints: ['src/main.js'], bundle: true, minify: !test, format: 'iife', target: 'es2022', write: false, define: { __N__: JSON.stringify(V.n), __SERVER__: JSON.stringify(SERVER), __SITE__: JSON.stringify(SITE), __APK__: JSON.stringify(V.apk ? 'DarkCity.apk' : '') } })).outputFiles[0].text
+const js = (await build({ entryPoints: ['src/main.js'], bundle: true, loader: { '.webp': 'dataurl' }, minify: !test, format: 'iife', target: 'es2022', write: false, define: { __TRY__: String(TRY), __N__: JSON.stringify(V.n), __SERVER__: JSON.stringify(SERVER), __SITE__: JSON.stringify(SITE), __APK__: JSON.stringify(V.apk ? 'DarkCity.apk' : '') } })).outputFiles[0].text
 const face = (n, w, f) => `@font-face{font-family:"${n}";font-weight:${w};src:url(data:font/woff2;base64,${fs.readFileSync('node_modules/' + f).toString('base64')}) format("woff2")}`
 // phones whose browser is a little older can't mix colours, so each mix gets a plain colour in front of it
 const plain = s => s.replace(/([a-z-]+):([^;{}]*color-mix\([^;{}]*)(?=[;}])/g, (m, k, v) => `${k}:${v.replace(/color-mix\(in srgb,\s*var\(--\w+\) \d+%,\s*(#\w+|transparent)\)/g, (_, b) => b === 'transparent' ? 'rgba(190,196,222,.16)' : '#1b1d28')};${m}`)
@@ -14,7 +14,8 @@ const web = fs.readFileSync('src/web.js', 'utf8')
 const head = `<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Dark City"><meta property="og:title" content="Dark City"><meta property="og:description" content="Buy the world. Charge your friends rent."><meta property="og:image" content="${SITE}preview.png"><meta name="twitter:card" content="summary_large_image">`
 let h = fs.readFileSync('src/index.html', 'utf8')
 const put = (a, b) => { h = h.split(a).join(b) }
-put('<!--HEAD-->', (test ? '<script>window.CL_TEST=1;window.CL_SERVER=new URLSearchParams(location.search).get("server")||localStorage.getItem("srv")||undefined;if(window.CL_SERVER)localStorage.setItem("srv",window.CL_SERVER)</script>' : '') + head); put('/*CSS*/', css); put('/*JS*/', js.replace(/<\/script/g, '<\\/script')); put('<!--TAIL-->', `<script>${web}</script>`)
+put('<!--HEAD-->', (test ? '<script>window.CL_TEST=1;window.CL_SERVER=new URLSearchParams(location.search).get("server")||localStorage.getItem("srv")||undefined;if(window.CL_SERVER)localStorage.setItem("srv",window.CL_SERVER)</script>' : '') + head); put('/*CSS*/', css); put('/*JS*/', js.replace(/<\/script/g, '<\\/script')); put('<!--TAIL-->', TRY ? '' : `<script>${web}</script>`)
+if (TRY) { h = h.replace(/<link rel="(manifest|icon|apple-touch-icon)"[^>]*>/g, '').replace(/<meta property[^>]*>/g, ''); fs.writeFileSync(out + '/play.html', h); console.log('try/play.html', (h.length / 1024 | 0) + ' KB'); process.exit() } // the copy for the workshop
 fs.writeFileSync(out + '/index.html', h)
 const id = createHash('sha256').update(h).digest('hex').slice(0, 12)
 fs.writeFileSync(out + '/sw.js', fs.readFileSync('src/sw.js', 'utf8').replace('__ID__', id))

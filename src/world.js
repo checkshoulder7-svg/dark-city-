@@ -1,13 +1,13 @@
 // The 3D table: the last light after sunset, a square board, a city in the middle that lights up as it is bought, the pieces and the dice.
-import { WebGLRenderer, Scene, PerspectiveCamera, Mesh, Group, PlaneGeometry, ShapeGeometry, ExtrudeGeometry, SphereGeometry, RingGeometry, BufferGeometry, BufferAttribute, Float32BufferAttribute, Shape, ShaderMaterial, CanvasTexture, Color, Vector2, Vector3, Vector4, Quaternion, Raycaster, Box3, InstancedMesh, InstancedBufferAttribute, InstancedBufferGeometry, CustomBlending, Matrix4, DoubleSide, AdditiveBlending, BackSide, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, WebGLRenderTarget, Points, LinearSRGBColorSpace } from 'three'
-import { Geo, M, U, rgb, solid, body, OWN, SHINE, GLOW, FLAT } from './geo.js'
+import { WebGLRenderer, Scene, PerspectiveCamera, Mesh, Group, PlaneGeometry, ShapeGeometry, ExtrudeGeometry, SphereGeometry, RingGeometry, BufferGeometry, BufferAttribute, Float32BufferAttribute, Shape, ShaderMaterial, CanvasTexture, DataTexture, RepeatWrapping, CylinderGeometry, Color, Vector2, Vector3, Vector4, Quaternion, Raycaster, Box3, InstancedMesh, InstancedBufferAttribute, InstancedBufferGeometry, CustomBlending, Matrix4, DoubleSide, AdditiveBlending, BackSide, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, WebGLRenderTarget, Points, LinearSRGBColorSpace } from 'three'
+import { Geo, M, U, MIST, rgb, solid, body, OWN, SHINE, GLOW, FLAT } from './geo.js'
 import { district, kiosk, gardens, dieShape, dieFace, heightOf } from './models.js'
 import { drop, fair, pick as search, RATE } from './tumble.js'
 import { downtown, PEAK } from './city.js'
 import { token, SIDE } from './charms.js'
 import { T, HALF, S as FAR, CORNERS, spot, stand, side, PLOT, GARDENS, OUT, EXT, RIM, ROUND, PLAZA, PAVE, CUT, LOTS, roofline } from './plan.js'
 import * as F from './faces.js'
-import { BOARD, N, money, rent, countIn, family, newsOn } from './engine.js'
+import { BOARD, N, money, rent, countIn, family, newsOn, foggy } from './engine.js'
 
 const TOPY = .1, EDGE = HALF + T + .14, NIGHT = 0x06070c
 export { spot }
@@ -23,6 +23,12 @@ export function makeWorld(cv, { tap, low, onView } = {}) {
   let mode = 'home', dead = false, state = null
   const tw = (ms, fn, e = ease.out, wait = 0) => new Promise(ok => { const o = { t: -wait, ms, fn, e, ok }; tweens.add(o); if (!wait) fn(e(0)) })
 
+  { // two soft patterns that repeat without a seam, for the fog to drift by
+    const n = 128, D = new Uint8Array(n * n * 4), layer = (c, seed) => { const V = new Float32Array(n * n); let k = 1, sum = 0
+      for (const m of [4, 8, 16, 32]) { const G = Array.from({ length: m * m }, (_, i) => Math.abs(Math.sin(i * 127.1 + seed * 311.7 + m) * 43758.5453) % 1), s = t => t * t * (3 - 2 * t); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = x / n * m, v = y / n * m, a = u | 0, b = v | 0, p = s(u - a), q = s(v - b), g = (i, j) => G[(j % m) * m + i % m]; V[y * n + x] += k * ((g(a, b) * (1 - p) + g(a + 1, b) * p) * (1 - q) + (g(a, b + 1) * (1 - p) + g(a + 1, b + 1) * p) * q) } sum += k; k *= .55 }
+      for (let i = 0; i < n * n; i++) D[i * 4 + c] = V[i] / sum * 255 }; layer(0, 1); layer(1, 2)
+    const t = new DataTexture(D, n, n); t.wrapS = t.wrapT = RepeatWrapping; t.minFilter = t.magFilter = LinearFilter; t.needsUpdate = true; U.uDrift.value = t
+  }
   // ---- sky and sea ----
   const sky = new Mesh(new SphereGeometry(230, 32, 20), new ShaderMaterial({ side: BackSide, depthWrite: false, uniforms: { uFar, uTime: U.uTime, uSun: { value: new Vector2(.004, .070) } }, vertexShader: `varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`, fragmentShader: `
     precision highp float; varying vec3 vD; uniform vec2 uFar,uSun; uniform float uTime; float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.54);}
@@ -49,7 +55,7 @@ export function makeWorld(cv, { tap, low, onView } = {}) {
   { const g = new Geo(), e = new ExtrudeGeometry(rrect(EDGE * 2, EDGE * 2, .46), { depth: .46, bevelEnabled: true, bevelSize: .06, bevelThickness: .06, bevelSegments: 3, curveSegments: 10 }); g.add(e, rgb('#1b1d2a'), SHINE, M(0, -.53, 0, -Math.PI / 2)); board.add(new Mesh(g.build(), solid())) }
   const rim = new Mesh(new ExtrudeGeometry(rrect(EDGE * 2 + .16, EDGE * 2 + .16, .54), { depth: .05, bevelEnabled: false, curveSegments: 12 }), new ShaderMaterial({ uniforms: { uTime: U.uTime }, vertexShader: V0, fragmentShader: `varying vec3 vW; uniform float uTime; void main(){ float t=.5+.5*sin(vW.x*.36-vW.z*.30+uTime*.25); vec3 c=mix(vec3(.62,.33,.20),vec3(.24,.32,.56),smoothstep(.2,.8,t)); gl_FragColor=vec4(c*.40,1.); }` })); rim.rotation.x = -Math.PI / 2; rim.position.y = -.33; board.add(rim)
   const seam = new Mesh(new ShapeGeometry(rrect(EDGE * 2 - .12, EDGE * 2 - .12, .40), 8), new ShaderMaterial({ vertexShader: V0, fragmentShader: `void main(){ gl_FragColor=vec4(.052,.056,.080,1.); }` })); seam.rotation.x = -Math.PI / 2; seam.position.y = .002; board.add(seam)
-  const floor = new Mesh(new PlaneGeometry(HALF * 2, HALF * 2), new ShaderMaterial({ uniforms: { map: { value: raw(F.ground()) }, uHit: { value: 0 } }, vertexShader: V0, fragmentShader: `precision highp float; uniform sampler2D map; uniform float uHit; varying vec2 vU; varying vec3 vW; void main(){ vec3 c=texture2D(map,vU).rgb; float r=length(vW.xz); c+=vec3(.90,.62,.36)*uHit*exp(-abs(r-(1.-uHit)*1.05)*11.)*.42*step(r,1.26); gl_FragColor=vec4(c,1.); }` })); floor.rotation.x = -Math.PI / 2; floor.position.y = .012; board.add(floor)
+  const floor = new Mesh(new PlaneGeometry(HALF * 2, HALF * 2), new ShaderMaterial({ uniforms: { map: { value: raw(F.ground()) }, uHit: { value: 0 }, uMist: U.uMist, uDrift: U.uDrift, uTime: U.uTime }, vertexShader: V0, fragmentShader: `precision highp float; uniform sampler2D map; uniform float uHit,uTime; varying vec2 vU; varying vec3 vW; ${MIST} void main(){ vec3 c=texture2D(map,vU).rgb; float r=length(vW.xz); c+=vec3(.90,.62,.36)*uHit*exp(-abs(r-(1.-uHit)*1.05)*11.)*.42*step(r,1.26); gl_FragColor=vec4(mist(c,vW),1.); }` })); floor.rotation.x = -Math.PI / 2; floor.position.y = .012; board.add(floor)
 
   const bodies = new Geo(), tiles = []
   const uShow = { value: 1 }, topMat = () => new ShaderMaterial({ uniforms: { map: { value: null }, uShow, uHot: { value: 0 }, uTime: U.uTime, uS: { value: new Vector2() } }, vertexShader: V0, fragmentShader: `precision highp float; uniform sampler2D map; uniform vec2 uS; uniform float uHot,uTime,uShow; varying vec2 vU; void main(){ vec4 t=texture2D(map,vU,-.35); vec3 c=mix(vec3(.045,.047,.070),t.rgb,t.a); vec2 e=min(vU,1.-vU)*uS; float d=min(e.x,e.y), a=fwidth(d); float p=.5+.5*sin(uTime*3.); c+=vec3(.90,.74,.52)*uHot*(.04+.05*p); c=mix(c,vec3(.92,.76,.52),uHot*(1.-smoothstep(.034,.034+a,d))); gl_FragColor=vec4(mix(vec3(.030,.032,.048),c,uShow),1.); }` })
@@ -90,6 +96,12 @@ export function makeWorld(cv, { tap, low, onView } = {}) {
     const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(P, 3)); g.setAttribute('seg', new Float32BufferAttribute(A, 4)); g.setAttribute('col', new Float32BufferAttribute(C, 3)); g.setAttribute('ph', new Float32BufferAttribute(H, 3))
     var cars = new Points(g, new ShaderMaterial({ ...add, uniforms: { uTime: U.uTime, uPx: { value: 1 } }, vertexShader: `attribute vec4 seg; attribute vec3 col,ph; uniform float uTime,uPx; varying vec3 vC; void main(){ float t=fract(ph.x+uTime*ph.y); vC=col; vec2 p; if(ph.z>.5){ float a=-6.28318*t; p=vec2(cos(a),sin(a))*seg.x; } else { p=mix(seg.xy,seg.zw,t); vC*=smoothstep(0.,.03,t)*(1.-smoothstep(.97,1.,t)); } vec4 m=modelViewMatrix*vec4(p.x,.045,p.y,1.); gl_Position=projectionMatrix*m; gl_PointSize=max(uPx*.085/-m.z,1.6); }`, fragmentShader: `varying vec3 vC; void main(){ float d=length(gl_PointCoord-.5)*2.; float a=pow(max(1.-d,0.),2.)*.55+step(d,.32)*.6; gl_FragColor=vec4(vC*a,1.); }` })); cars.frustumCulled = false; board.add(cars)
   }
+
+  // A land rush: a shaft of light over the city, seen from anywhere on the board, and a ring round it for whoever looks straight down
+  const beamU = { o: { value: 0 }, uTime: U.uTime }, shaft = new Mesh(new CylinderGeometry(.62, .50, 7, 36, 1, true), new ShaderMaterial({ ...add, side: DoubleSide, uniforms: beamU, vertexShader: `varying vec2 vU; varying vec3 vN,vV; void main(){ vU=uv; vec4 m=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-m.xyz); gl_Position=projectionMatrix*m; }`, fragmentShader: `varying vec2 vU; varying vec3 vN,vV; uniform float o,uTime; void main(){ float f=pow(1.-vU.y,1.6), e=pow(abs(dot(normalize(vN),vV)),1.5); gl_FragColor=vec4(vec3(1.,.76,.46)*f*e*o*(.34+.05*sin(uTime*3.)),1.); }` })), pool = new Mesh(new PlaneGeometry(4.4, 4.4), new ShaderMaterial({ ...add, uniforms: beamU, vertexShader: V0, fragmentShader: `varying vec2 vU; uniform float o,uTime; void main(){ float r=length(vU-.5)*4.4, w=fract(uTime*.45), a=exp(-pow((r-.5-w*1.6)*7.,2.))*(1.-w)*.75+exp(-r*r*1.6)*.20; gl_FragColor=vec4(vec3(1.,.76,.46)*a*o*step(r,2.2),1.); }` }))
+  shaft.visible = pool.visible = false; pool.rotation.x = -Math.PI / 2; pool.renderOrder = 2; shaft.renderOrder = 60; board.add(shaft, pool); let shone = null
+  const beam = i => { if (i === undefined) i = null; if (i === shone) return; shone = i; const a = beamU.o.value; if (i === null) { tw(420, t => { if (shone === null) beamU.o.value = a * (1 - t) }).then(() => { if (shone === null) shaft.visible = pool.visible = false }); return } const [x, z] = spot(i); shaft.position.set(x, 3.6, z); pool.position.set(x, TOPY + .02, z); shaft.visible = pool.visible = true; tw(620, t => { beamU.o.value = t }) }
+  const mist = (S, now) => { const v = mode === 'play' && S && S.phase === 'play' && foggy(S) ? 1 : 0, u = U.uMist, a = u.value; if (mist.to === v && !now) return; mist.to = v; if (now) u.value = v * 1.5; else tw(v ? 2600 : 1800, t => { if (mist.to === v) u.value = a + (v * 1.5 - a) * t }, ease.io) }
 
   // ---- pieces ----
   const shapes = {}, pieces = {}, shadowT = (() => { const c = F.canvas(64, 64), x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 4, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,.75)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return raw(c) })()
@@ -249,6 +261,7 @@ export function makeWorld(cv, { tap, low, onView } = {}) {
     n = 0; for (let i = flying.length - 1; i >= 0; i--) { const c = flying[i]; c.t += dt; if (c.t < 0) continue; const t = Math.min(1, c.t / c.l); if (t >= 1) { flying.splice(i, 1); continue } const e = t * t * (3 - 2 * t); v3.lerpVectors(c.a, c.b, e); v3.y += Math.sin(Math.PI * t) * c.h; q1.setFromAxisAngle(s1.set(.7, .1, .7).normalize(), c.t * 13); coins.setMatrixAt(n++, m1.compose(v3, q1, s1.setScalar(Math.min(1, 6 * t, 6 * (1 - t))))) } coins.count = n; if (n) coins.instanceMatrix.needsUpdate = true
   }
   const draw = () => { gl.render(sc, cam); if (!shown[0].m.visible && !lens.visible) return; const r = U.uRight.value, x = r.x, z = r.z; r.set(1, 0, 0); seeTray(); gl.autoClear = false; gl.clearDepth(); gl.render(tray, trayCam); gl.autoClear = true; r.set(x, 0, z) }
+  const alone = size => { let best = null, off = 9; for (let i = 0; i < 60; i++) { const r = drop(size, PLAZA), e = r.frames[r.frames.length - 1][0], m = Math.hypot(e[0], e[2]) / size; if (r.hits.some(h => h[2] === 2) || r.up[0].flat < .9994 || r.secs < .7 || r.secs > 1.25) continue; if (m < off) { off = m; best = r } if (m < .45) break } return best || search(size, PLAZA) } // a die that never met the other one, which then isn't shown
   const tune = () => { if (spent.length < 50) return; const m = spent.slice().sort((a, b) => a - b)[25]; if (m > 26 && W.dpr > 1) { W.dpr = Math.max(1, W.dpr - .35); spent = []; resize() } }
 
   // ---- hands ----
@@ -304,11 +317,12 @@ export function makeWorld(cv, { tap, low, onView } = {}) {
     mode(m, now) { const was = mode; mode = m; if (m === 'home' !== (was === 'home')) { now = true; skyline(); if (cv.animate) cv.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: 'ease-out' }) } focus = null; hand.took = false; hand.dp = 0; rate = m === 'play' ? 2.8 : 2.2; if (m === 'play' && was !== 'play') { const t = top; top = 0; before = null; if (low3) { Object.assign(seat, { x: 0, z: 0, k: 1, w: 0, p: low3.p }); if (t) setTop(1) } } aim(); if (now) Object.assign(view, goal) },
     sync(S, now) { // match the table to the game exactly
       state = S; for (const id in pieces) if (!S.players.some(p => p.id === id && !p.out)) { board.remove(pieces[id].g); delete pieces[id] } for (const p of S.players) if (!p.out) { const o = sync(p, now); o.k.visible = !!p.held; o.k.scale.setScalar(1.1) }
-      for (let i = 0; i < N; i++) if (BOARD[i].p) { light(i, S, now); if (plots[i]) develop(i, now) } power(S, now); paint(); settle(S.players, now)
+      for (let i = 0; i < N; i++) if (BOARD[i].p) { light(i, S, now); if (plots[i]) develop(i, now) } power(S, now); paint(); settle(S.players, now); mist(S, now); beam(S.phase === 'play' && S.auction && S.auction.rush ? S.auction.i : null)
     },
     // the game asks for the camera; a player who has just moved it by hand keeps it until their next turn
     fresh() { hand.took = false; hand.dp = 0 }, plaza(k = W.w > W.h ? 4.7 : 3.8) { if (hand.took) return; focus = { x: 0, z: 0, k, y: .3, p: 1 + .2 * Math.sin(2 * seat.w) ** 2 }; rate = 5 }, follow(id, k = 5) { if (hand.took && id) return; focus = id ? { piece: id, k } : null; rate = id ? 3.8 : 2.6 }, look(i, k = 4.6) { if (i === null || i === undefined) { focus = null; rate = 2.6; return } if (hand.took) return; const p = PLOT[i], [x, z] = spot(i); focus = { x: p ? (x + p[0]) / 2 : x, z: p ? (z + p[1]) / 2 : z, k }; rate = 3 },
-    hot(i) { tiles.forEach((t, k) => { t.u.uHot.value = k === i ? 1 : 0 }) },
+    hot(i, some = []) { const L = Array.isArray(i) ? i : [i]; tiles.forEach((t, k) => { t.u.uHot.value = L.includes(k) ? 1 : some.includes(k) ? .5 : 0 }) }, beam, free(id) { const o = pieces[id]; if (o) o.k.visible = false },
+    dust(i) { const p = plots[i] && PLOT[i]; if (p) burst(p[0], .5, p[1], 34, [[.42, .40, .42], [.62, .58, .56], [.95, .70, .42]], 2.6, 3.2) },
     portrait(tk, c, size = 200) { // a studio photo of a piece
       const rt = new WebGLRenderTarget(size, size, { samples: 4, colorSpace: NoColorSpace }), s = new Scene(), k = new PerspectiveCamera(24, 1, .1, 20), m = body(shape(tk), { own: F.COLORS[c], key: .34 }), old = U.uRight.value.clone(); m.rotation.y = -.4 + SIDE[tk] * .8; s.add(m); k.position.set(0, 1.05, 2.45); k.lookAt(0, .39, 0); k.updateMatrixWorld(); U.uRight.value.set(1, 0, 0); gl.setRenderTarget(rt); gl.setClearColor(0, 0); gl.clear(); gl.render(s, k); const b = new Uint8Array(size * size * 4); gl.readRenderTargetPixels(rt, 0, 0, size, size, b); gl.setRenderTarget(null); gl.setClearColor(NIGHT, 1); U.uRight.value.copy(old); rt.dispose()
       const q = F.canvas(size, size), x = q.getContext('2d'), d = x.createImageData(size, size); for (let y = 0; y < size; y++) for (let a = 0; a < size * 4; a++) d.data[y * size * 4 + a] = b[(size - 1 - y) * size * 4 + a]; for (let i = 3; i < d.data.length; i += 4) { const a = d.data[i]; if (a && a < 255) for (let j = 1; j < 4; j++) d.data[i - j] = Math.min(255, d.data[i - j] * 255 / a) } x.putImageData(d, 0, 0); if (tk < 30) return F.link(q, .95)
@@ -316,18 +330,19 @@ export function makeWorld(cv, { tap, low, onView } = {}) {
     },
     roll(d, small) { // Two dice drop into the roundabout and roll there. Returns when and how hard they land, for the sound.
       aim(); const px = W.h / (2 * (small || top ? view.s : goal.s)); onTray = (small || top || !focus) && !openView(px); for (const o of [...dice, ...shown]) { o.m.visible = o.s.visible = false; o.going = 0 }
-      DIE = onTray || px > 40 ? NEAR : FARDIE; const D = onTray ? shown : dice, r = stock[DIE].shift() || search(DIE, PLAZA), F = r.frames, end = F[F.length - 1], floorY = onTray ? 0 : .034, at = onTray ? 0 : goal.w
+      DIE = onTray || px > 40 ? NEAR : FARDIE; const D = onTray ? shown : dice, one = d.length < 2, r = one ? alone(DIE) : stock[DIE].shift() || search(DIE, PLAZA), F = r.frames, end = F[F.length - 1], floorY = onTray ? 0 : .034, at = onTray ? 0 : goal.w
       let turn = at + (Math.random() - .5) * .5 - Math.atan2(end[0][2] - end[1][2], end[1][0] - end[0][0]); { const x = end[0][0] + end[1][0], z = end[0][2] + end[1][2]; if (x * Math.sin(at - turn) + z * Math.cos(at - turn) < 0) turn += Math.PI }
       const c = Math.cos(turn), q = Math.sin(turn), yaw = new Quaternion().setFromAxisAngle(Y1, turn) // turned as a whole so that, for whoever is looking, the two end up side by side and on the near side of the star
-      const cube = d.map((n, i) => dieFace(n, [0, 1, 2].map(k => k === r.up[i].axis ? r.up[i].sign : 0), Math.floor(Math.random() * 4))), level = end.map((e, i) => new Quaternion().setFromUnitVectors(s1.set(...[0, 1, 2].map(k => k === r.up[i].axis ? r.up[i].sign : 0)).applyQuaternion(q1.set(e[3], e[4], e[5], e[6])).clone(), Y1))
-      D.forEach((o, i) => { o.m.visible = o.s.visible = true; o.m.scale.setScalar(DIE) }); const first = r.hits.find(h => h[2] < 2)[0] * 1000
+      if (one) turn = at + (Math.random() - .5) * .9 // there is no other die to end up beside
+      const cube = [d[0], d[1] || 1].map((n, i) => dieFace(n, [0, 1, 2].map(k => k === r.up[i].axis ? r.up[i].sign : 0), Math.floor(Math.random() * 4))), level = end.map((e, i) => new Quaternion().setFromUnitVectors(s1.set(...[0, 1, 2].map(k => k === r.up[i].axis ? r.up[i].sign : 0)).applyQuaternion(q1.set(e[3], e[4], e[5], e[6])).clone(), Y1))
+      D.forEach((o, i) => { o.m.visible = o.s.visible = !(one && i); o.m.scale.setScalar(DIE) }); const heard = one ? r.hits.filter(h => !h[2]) : r.hits, first = (heard.find(h => h[2] < 2) || [.3])[0] * 1000
       tw((F.length - 1) / RATE * 1000, t => { const f = t * (F.length - 1), n = Math.min(F.length - 2, Math.floor(f)), u = f - n; D.forEach((o, i) => {
         const a = F[n][i], b = F[n + 1][i], x = a[0] + (b[0] - a[0]) * u, y = a[1] + (b[1] - a[1]) * u, z = a[2] + (b[2] - a[2]) * u, X = x * c + z * q, Z = z * c - x * q, h = Math.max(0, y - DIE / 2), g = Math.min(1, t * 9)
         q1.set(a[3], a[4], a[5], a[6]).slerp(q2.set(b[3], b[4], b[5], b[6]), u); if (t > .86) q1.premultiply(q2.identity().slerp(level[i], (t - .86) / .14)); o.m.position.set(X, floorY + y, Z); o.m.quaternion.copy(yaw).multiply(q1).multiply(cube[i]); if (!o.going) o.m.scale.setScalar(DIE * (.55 + .45 * g))
         o.s.position.set(X, floorY, Z); o.s.scale.setScalar(DIE * (1 + h * .22)); if (!o.going) o.s.material.uniforms.o.value = g * .86 / (1 + h * .9) }) }, ease.lin)
       tw(700, t => { floor.material.uniforms.uHit.value = 1 - t }, ease.lin, first)
       span = small ? 6.2 : 4.6; perch = .5; if (onTray) { lens.visible = true; const u = lens.material.uniforms.o, a = u.value; tw(170, t => { u.value = a + (1 - a) * t }) }
-      return r.hits.map(([t, j, k]) => [t, Math.min(1, j / 27), k])
+      return heard.map(([t, j, k]) => [t, Math.min(1, j / 27), k])
     },
     sum() { if (onTray) v3.set(0, 0, 1.42).project(trayCam); else v3.set(Math.sin(view.w) * 1.2, .05, Math.cos(view.w) * 1.2).project(cam); return [(v3.x + 1) / 2 * W.w, Math.min((1 - v3.y) / 2 * W.h, W.h - rect.b - 74)] }, // where the total goes: just under the dice, and never off the bottom
     rolling: () => dice[0].m.visible || shown[0].m.visible, onTray: () => onTray,
@@ -343,7 +358,7 @@ export function makeWorld(cv, { tap, low, onView } = {}) {
     held(id) { const o = pieces[id]; if (!o) return; const k = o.k; k.visible = true; tw(420, t => { k.position.y = (1 - t) * 2.4; k.scale.setScalar(1.1) }, ease.back) },
     turn(S) { state = S },
     news(S, e) { // something in the news: show where
-      state = S; paint(); power(S); const g = e.g === undefined ? [] : Object.keys(plots).filter(k => BOARD[k].k === 'lot' && BOARD[k].g === e.g).map(Number); for (const i of g) { if (e.k === 'storm') develop(i); if (e.k === 'party') burst(PLOT[i][0], .5, PLOT[i][1], 16, [[.95, .72, .36], [.9, .88, .92], [.9, .5, .45]], 2.2, 4.2) } },
+      state = S; paint(); power(S); mist(S); const g = e.g === undefined ? [] : Object.keys(plots).filter(k => BOARD[k].k === 'lot' && BOARD[k].g === e.g).map(Number); for (const i of g) { if (e.k === 'storm') develop(i); if (e.k === 'party') burst(PLOT[i][0], .5, PLOT[i][1], 16, [[.95, .72, .36], [.9, .88, .92], [.9, .5, .45]], 2.2, 4.2) } },
     mark(i, S) { state = S; light(i, S); paint(); for (const j of family(i)) if (plots[j]) develop(j) },
     sold(i, S) { state = S; light(i, S); paint(); const p = plots[i], [x, z] = p ? PLOT[i] : spot(i), o = S.players.find(q => q.id === (S.lots[i] || {}).o); if (p) { for (const j of family(i)) if (plots[j]) develop(j); const u = p.u; tw(500, t => { u.uPop.value = (1 - t) * .5 }) } if (o) burst(x, .4, z, 22, [rgb(F.COLORS[o.c]), [.9, .88, .92], [.9, .72, .45]], 2.4, 4) },
     raise(i, S, up) { state = S; const p = plots[i]; if (!p || BOARD[i].k !== 'lot') return; light(i, S); paint(); develop(i); if (up) { const u = p.u, o = S.players.find(q => q.id === S.lots[i].o); tw(620, t => { u.uPop.value = (1 - t) * .45 }); burst(PLOT[i][0], .5, PLOT[i][1], 20, [rgb(F.COLORS[o.c]), [.9, .76, .5], [.9, .88, .92]], 2.2, 4.4) } },

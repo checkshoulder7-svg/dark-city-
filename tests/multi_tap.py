@@ -15,6 +15,6 @@ def tapone(g):
             return
         e=g.query_selector(f'.sheet [data-a=settle]' if a[0]=='.' else f'[data-a={a}]:not([disabled])')
         if e:
-            try: e.click(timeout=400)
+            try: e.click(timeout=2500)
             except Exception: pass
             return

@@ -74,13 +74,23 @@ export class Geo {
   build() { const g = new BufferGeometry(), F = (n, a, s) => g.setAttribute(n, new Float32BufferAttribute(a, s)); F('position', this.p, 3); F('normal', this.n, 3); F('col', this.c, 3); F('uv', this.u, 2); F('f', this.f, 4); g.setIndex(this.i); return g }
 }
 
-export const U = { uTime: { value: 0 }, uRight: { value: new Vector3(1, 0, 0) }, uNight: { value: 1 } } // shared by everything
+export const U = { uMist: { value: 0 }, uDrift: { value: null }, uTime: { value: 0 }, uRight: { value: new Vector3(1, 0, 0) }, uNight: { value: 1 } } // shared by everything
 const VS = `
 attribute vec3 col; attribute vec4 f; uniform float uGrow; varying vec3 vC,vN,vW; varying vec4 vF; varying vec2 vU; varying float vY;
 void main(){ vec3 p=position; p.y*=uGrow; vY=p.y; vec4 w=modelMatrix*vec4(p,1.); vW=w.xyz; vN=mat3(modelMatrix)*normal; vC=col; vF=f; vU=uv; if(abs(normal.y)<.5&&f.y<90.){ vU.y*=uGrow; vF.y*=uGrow; } gl_Position=projectionMatrix*viewMatrix*w; }`
+// Fog, for as long as it's in the news. It lies in the middle and between the buildings and stops before the spaces, so it never hides a name, a price or a piece (the owner: "just for looks").
+// Worked out where each point of the board is seen from: how much of the fog the eye looks through to get there, in five steps. Nothing extra is drawn, and it costs nothing when there is none
+export const MIST = `uniform float uMist; uniform sampler2D uDrift;
+float thick(vec3 p){ vec2 q=p.xz; float n=texture2D(uDrift,q*.060+vec2(uTime*.0080,uTime*.0030)+p.y*.040).r*.62+texture2D(uDrift,q*.150-vec2(uTime*.0130,-uTime*.0060)-p.y*.070).g*.38; float r=max(abs(p.x),abs(p.z));
+  return (.10+2.2*smoothstep(.41,.63,n))*exp(-max(p.y,0.)*1.5)*smoothstep(4.50,3.95,r)*mix(.62,1.,smoothstep(.7,1.5,length(q))); }
+vec3 mist(vec3 o,vec3 w){ if(uMist<.004) return o; vec3 d=w-cameraPosition; float L=length(d); d/=L; float t0=clamp((1.9-cameraPosition.y)/min(d.y,-.02),0.,L), dt=(L-t0)/5.; if(dt<.0004) return o;
+  float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))), T=1.; vec3 A=vec3(0.);
+  for(int i=0;i<5;i++){ vec3 p=cameraPosition+d*(t0+(float(i)+j)*dt); float a=1.-exp(-thick(p)*uMist*dt); vec3 f=mix(vec3(.262,.232,.236),vec3(.232,.244,.318),smoothstep(0.,.8,p.y)); A+=T*a*f; T*=1.-a; }
+  return o*T+A+o*(1.-T)*.30; }
+`
 const FS = `
 precision highp float; uniform vec3 uOwn,uRight; uniform mat4 modelMatrix; uniform float uLit,uTime,uFade,uCity,uPop,uDeep,uHush,uKey,uPane; varying vec3 vC,vN,vW; varying vec4 vF; varying vec2 vU; varying float vY;
-vec3 sky(vec3 R){ // the night around a piece: warm streets below, the last ember on the left, the moon on the right, and one big soft lamp overhead, a little in front
+${MIST}vec3 sky(vec3 R){ // the night around a piece: warm streets below, the last ember on the left, the moon on the right, and one big soft lamp overhead, a little in front
   vec3 Z=vec3(-uRight.z,0.,uRight.x); float x=dot(R,uRight), y=R.y, z=dot(R,Z);
   vec3 e=mix(vec3(.150,.140,.145),vec3(.155,.170,.225),smoothstep(-.35,.45,y)); e+=vec3(.235,.240,.265)*max(z,0.); e+=vec3(.50,.41,.39)*exp(-pow((y-.22)*2.7,2.))*smoothstep(.25,-.9,z)*.62;
   e+=vec3(1.0,.64,.44)*smoothstep(.30,.98,-x)*exp(-pow(y-.10,2.)*5.)*.72;
@@ -149,6 +159,7 @@ void main(){
     }
     if(k!=8){ float l=1.-smoothstep(.006,.006+max(a,.004),d); vec3 r=o*1.45+.014; if(k==7){ l=max(l,(1.-smoothstep(.011,.011+a,d))*mine); r=mix(r,own*.66,mine*.9); } o=mix(o,r,l*.75); }
   }
+  if(uKey<=0.) o=mist(o,vW); // never a piece
   o+=(uOwn*.45+.18)*uPop;
   gl_FragColor=vec4(o,A);
 }`

@@ -17,7 +17,7 @@ try:
         a,z=P; a.evaluate("document.querySelector('[data-a=new]').click()"); a.wait_for_selector('.codebox .big'); code=a.inner_text('.codebox .big').strip(); z.evaluate("document.querySelector('[data-a=join]').click()"); z.fill('#cd',code); z.evaluate("document.querySelector('[data-a=join-go]').click()"); z.wait_for_selector('.codebox .big',timeout=20000); time.sleep(1); a.evaluate("document.querySelector('[data-a=start]').click()"); [g.wait_for_selector('#dock') for g in P]
         end=time.time()+75
         while time.time()<end:
-            for g in P: g.evaluate("(document.querySelector('#card [data-a=collect]')||document.querySelector('#card [data-a=buy]:not([disabled])')||document.querySelector('#card [data-a=skip]')||document.querySelector('#card [data-a=nobid]')||document.querySelector('.acts .main:not([disabled])')||{click(){}}).click()")
+            for g in P: g.evaluate("(document.querySelector('#card [data-a=collect]')||document.querySelector('#card [data-a=roll]')||document.querySelector('#card [data-a=settle]')||document.querySelector('#sh [data-a=fold-now]')||document.querySelector('#card [data-a=fold]')||document.querySelector('#card [data-a=buy]:not([disabled])')||document.querySelector('#card [data-a=skip]')||document.querySelector('#card [data-a=nobid]')||document.querySelector('.acts .main:not([disabled])')||{click(){}}).click()")
             time.sleep(.5)
         time.sleep(6); before=[g.evaluate(STATE) for g in P]; print('     before:',before[0]); last=[json.loads(g.evaluate("localStorage['cl.last']")) for g in P]
         stop(srv); shutil.copytree(NSITE,L,dirs_exist_ok=True); time.sleep(3); srv=server('.'); new=json.load(open(NSITE+'/version.json'))
@@ -35,8 +35,9 @@ try:
         while time.time()-t0<120:
             q=P[0].evaluate(STATE); seen.append((q['round'],q['cash'],q['others'][0])) if not seen or seen[-1]!=(q['round'],q['cash'],q['others'][0]) else None
             if int(q['round'])>int(after[0]['round']): break
-            for g in P: g.evaluate("(document.querySelector('#card [data-a=collect]')||document.querySelector('#card [data-a=buy]:not([disabled])')||document.querySelector('#card [data-a=skip]')||document.querySelector('#card [data-a=nobid]')||document.querySelector('.acts .main:not([disabled])')||{click(){}}).click()")
+            for g in P: g.evaluate("(document.querySelector('#card [data-a=collect]')||document.querySelector('#card [data-a=roll]')||document.querySelector('#card [data-a=settle]')||document.querySelector('#sh [data-a=fold-now]')||document.querySelector('#card [data-a=fold]')||document.querySelector('#card [data-a=buy]:not([disabled])')||document.querySelector('#card [data-a=skip]')||document.querySelector('#card [data-a=nobid]')||document.querySelector('.acts .main:not([disabled])')||{click(){}}).click()")
             time.sleep(.5)
+        print('     now:',[g.evaluate("(document.querySelector('#msg')||{}).innerText+' | '+(document.querySelector('.acts')||{}).innerText+' | '+(document.querySelector('#card')||{}).innerText")[:160].replace('\n',' ') for g in P])
         time.sleep(4); later=[g.evaluate(STATE) for g in P]; ok(later[0]!=after[0] and int(later[0]['round'])>int(after[0]['round']),f"and it plays on (round {later[0]['round']} after {time.time()-t0:.0f} s): {seen[:6]}"); ok(not E,f'no errors {E[:2]}'); b.close()
 finally:
     web.kill(); stop(srv); shutil.rmtree(L); shutil.rmtree(KEEP)
