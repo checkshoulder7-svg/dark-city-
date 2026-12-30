@@ -115,7 +115,7 @@ export const ROUNDS = [15, 25, 40, 0], CASH = [10000, 15000, 20000, 30000]
 // Rent has to be asked for. A visitor can't end their turn for this long after landing, so a landlord always has a fair chance.
 export const GRACE = 2800 // how long a landlord always gets to notice, before the visitor may move on
 export const TIMES = [0, 30, 60, 120] // seconds for a whole turn
-export const defaults = () => ({ rounds: 0, /* to the end, unless the host changes it (the owner asked) */ auction: true, pot: false, timer: 0, day: false, /* all day: it waits for everybody, however long they take */ ask: true, desk: true, /* whoever is out runs the news (the owner: "make it an option, some people don't like it"). Games from before version 22 don't say, and have it */ cash: START_CASH })
+export const defaults = () => ({ rounds: 0, /* to the end, unless the host changes it (the owner asked) */ auction: true, pot: true, /* fines wait on Layover for whoever lands there (the owner: on by default, December 29) */ timer: 0, day: false, /* all day: it waits for everybody, however long they take */ ask: true, desk: true, /* whoever is out runs the news (the owner: "make it an option, some people don't like it"). Games from before version 22 don't say, and have it */ cash: START_CASH })
 
 function rnd(S) { // mulberry32, kept in the state so a saved game carries on the same way
   let t = (S.rng = (S.rng + 0x6d2b79f5) | 0)
@@ -237,7 +237,7 @@ function land(S, p) {
     }
   } else if (b.k === 'tax') owe(S, p.id, null, taxFor(S, p.id), 'property tax')
   else if (b.k === 'search') tow(S, p)
-  else if (b.k === 'layover') { if (S.opts.pot && S.pot) { const n = S.pot; S.pot = 0; give(S, p.id, n, 'the pot'); say(S, `${p.name} picks up the pot, ${$(n)}`, p.id) } }
+  else if (b.k === 'layover') { if (S.opts.pot && S.pot) { const n = S.pot; S.pot = 0; give(S, p.id, n, 'the pot'); say(S, `${p.name} picks up ${$(n)} of fines on Layover`, p.id) } }
   else if (b.k === 'mail') mail(S, p)
   else if (b.k === 'news') news(S, p)
 }
