@@ -97,8 +97,8 @@ export const NEWS = [
   { k: 'bonus', t: 'Guidebooks', x: 'The streets have never looked better. The bank pays $500K for every full set.' },
   { k: 'cheap', t: 'Cheap cranes', x: 'Cranes are going cheap. Building costs half for two rounds.' },
   { k: 'cheap', t: 'Cheap cranes', x: 'Two builders are fighting over the same job. Building costs half for two rounds.' },
-  { k: 'fog', t: 'Fog', x: 'Nobody can see past the next corner. Everybody rolls one die for two rounds.' },
-  { k: 'fog', t: 'Fog', x: 'The harbour fog has come up into the streets. Everybody rolls one die for two rounds.' },
+  { k: 'fog', t: 'Fog', x: 'Nobody can see past the next corner. Everybody rolls one die on their next turn.' }, // it lasted two rounds until version 43: "Make fog only one turn" (the owner),
+  { k: 'fog', t: 'Fog', x: 'The harbour fog has come up into the streets. Everybody rolls one die on their next turn.' },
   { k: 'rush', t: 'Land rush', x: '{c} goes to auction right now. Anybody can bid.' },
   { k: 'rush', t: 'Land rush', x: 'Everybody suddenly wants a plot in {c}. It goes to auction right now.' },
   { k: 'open', t: 'Open borders', x: 'Customs lets everybody out. {p}' },
@@ -310,12 +310,13 @@ const alerts = S => S.opts.ask && !S.opts.day // rent has to be asked for at all
 export const title = n => (NEWS.find(c => c.k === n.k) || {}).t || { strike: 'Rent strike' }[n.k]
 export const headline = (S, n) => n.x || NEWS.find(c => c.k === n.k).x.replace('{g}', GROUPS[n.g]).replace(/\{p\}/g, n.who ? P(S, n.who).name : '') // news from before version 16 didn't keep its words
 export const brief = x => x.replace('for two rounds', 'this round').replace('for a whole round', 'this round') // an edition at the start of a round is about that round only. With one every round, anything longer would pile up and drag the game out
+const seat = (round, turn) => round * 10 + turn // the fog lifts once it has been everybody's turn, whoever brought it last: that's their turn in the next round
 function print(S, o, by, ed, early) {
   const { k, g, who, i } = o, out = k === 'open' ? alive(S).filter(q => q.held) : [], x = (early ? brief(o.x) : o.x).replace('{p}', `${names(out.map(q => q.name))} ${out.length > 1 ? 'walk' : 'walks'} free.`), till = o.span && (early ? S.round : S.round + o.span)
   if (BAD.includes(k)) { S.hits ||= {}; for (const q of k === 'check' ? alive(S).filter(q => floors(S, q.id)) : [P(S, target(S, o))]) S.hits[q.id] = S.round }
   if (k === 'storm') S.lots[members[g].filter(i => S.lots[i]).sort((a, b) => S.lots[b].l - S.lots[a].l)[0]].l-- // the tallest one, so the three stay even
   if (k === 'check') for (const q of alive(S)) owe(S, q.id, null, lotsOf(S, q.id).reduce((n, i) => n + S.lots[i].l, 0) * LEVY, 'the inspectors')
-  if (till) S.news.push({ k, g, who, till, x, ed }); if (ed) add(S.tally.ed, ed, 1); for (const q of out) q.held = 0; ev(S, 'news', { k, g, who, i, till, x, by, ed, ...(out.length ? { out: out.map(q => q.id) } : {}) }); say(S, `Late news: ${x}`, by || ed)
+  if (till) S.news.push({ k, g, who, till, x, ed, ...(k === 'fog' && !early ? { end: seat(till, S.turn) - (by === cur(S).id ? 0 : 1) /* somebody sent there by a card, before the one whose turn it is has rolled */ } : {}) }); if (ed) add(S.tally.ed, ed, 1); for (const q of out) q.held = 0; ev(S, 'news', { k, g, who, i, till, x, by, ed, ...(out.length ? { out: out.map(q => q.id) } : {}) }); say(S, `Late news: ${x}`, by || ed)
   if (k === 'grant') give(S, who, GRANT, 'being the underdog')
   if (k === 'rush') { ev(S, 'auction', { i, rush: true }); S.auction = { i, bid: 0, by: null, no: [], rush: true, step: S.step } } // the clock starts once everybody has seen it (`act`, `tick`)
   if (k === 'bonus') for (const q of alive(S)) { const n = GROUPS.filter((_, g) => hasSet(S, q.id, members[g][0])).length; if (n) give(S, q.id, n * BONUS, n > 1 ? 'full sets' : 'a full set') }
@@ -336,7 +337,7 @@ function draw(S, no = [], out = S.desk ? S.desk.a.map(o => o.j) : []) { // the n
     else if (c.k === 'grant') { if (S.round < 3) continue; o.who = alive(S).sort((a, b) => worth(S, a.id) - worth(S, b.id))[0].id }
     else if (c.k === 'open') { if (!alive(S).some(q => q.held)) continue }
     else if (c.k === 'mute') { if (!alerts(S) || S.round < 3 || S.news.some(n => n.k === 'mute')) continue; o.span = 1 }
-    else { if (S.news.some(n => n.k === c.k)) continue; o.span = 2 }
+    else { if (S.news.some(n => n.k === c.k)) continue; o.span = c.k === 'fog' ? 1 : 2 }
     o.x = c.x.replace('{g}', GROUPS[o.g]).replace('{c}', o.i === undefined ? '' : BOARD[o.i].n).replace(/\{p\}/g, o.who ? P(S, o.who).name : '{p}'); S.paper.unshift(...back); return o
   }
   S.paper.unshift(...back); return null
@@ -352,7 +353,7 @@ function nextTurn(S) {
   let begin = false; do { k++; if (k >= S.players.length) { k = 0; begin = true; mark(S); S.round++ } } while (S.players[k].out)
   if (k <= S.turn && climb(S) > 1 && S.round % 5 === 1) { say(S, `Everyone\u2019s rents are now \u00d7${climb(S)}`); const stop = S.round === LASTPAY + 1; if (stop) say(S, 'No more paydays from here on'); ev(S, 'climb', { n: Math.round((climb(S) - 1) * 100), stop }) }
   if (S.opts.rounds && S.round > S.opts.rounds) { S.round = S.opts.rounds; return finish(S) }
-  S.news = S.news.filter(n => S.round <= n.till); S.notices = (S.notices || []).filter(n => S.round <= n.till)
+  S.news = S.news.filter(n => S.round <= n.till && !(n.end < seat(S.round, k))); S.notices = (S.notices || []).filter(n => S.round <= n.till)
   if (begin && editors(S).length) { if (S.desk && S.desk.n >= 0) press(S, null, true); else openDesk(S) } // a new round, a new edition
   S.turn = k; if (S.players[k].bot) prune(S, t => t.late && t.from === S.players[k].id, true) // a computer takes back what nobody answered when its next turn comes
   else prune(S, t => t.from === S.players[k].id && S.round - (t.r ??= S.round) >= 2, 'late') // and a person's offer runs out after two rounds, or somebody could say yes to one that's long forgotten
