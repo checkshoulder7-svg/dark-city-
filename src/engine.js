@@ -509,21 +509,23 @@ function prune(S, gone = t => P(S, t.from).out || P(S, t.to).out || t.give.lots.
   if (S.phase === 'play') for (const t of S.trades.filter(gone)) { S.trades = S.trades.filter(q => q !== t); ev(S, 'void', { from: t.from, to: t.to, back }) }
 }
 const alike = (x, y) => { const k = s => JSON.stringify([s.cash || 0, [...s.lots].sort((a, b) => a - b), s.pass ? 1 : 0, Object.entries(s.stay || {}).filter(e => e[1]).sort(), named(s).slice().sort(), s.any || 0]); return k(x) === k(y) }
-// Nobody gives their things away when they've lost (version 42, the owner: "Players are trading off their properties when they lose so the ppl they land on don't get the payout"). From the moment you land on somebody until they're paid, a trade has to leave you able to pay them, or bring in at least as much as it gives away. Selling a city to save yourself still works, and so does any deal with the one you owe.
+// Nobody gives their things away when they've lost (version 42, the owner: "Players are trading off their properties when they lose so the ppl they land on don't get the payout", then "I dont want it to be too limited a bit of snark is fun"). From the moment you land on somebody until they're paid, a trade has to leave you able to pay them, or keep what you have worth as much as a fire sale would bring: cities count at half price on both sides, so selling cheap is fine, and buying dear to sell cheap again and again isn't a way round it. Any deal with the one you owe is fine.
 export const owes = (S, id) => S.dues.filter(d => d.who === id).concat(S.claims.filter(c => c.who === id))
-const pays = (S, s) => s.cash + (s.pass || 0) * 500 + s.lots.reduce((n, i) => n + (S.lots[i].m ? BOARD[i].p / 2 : BOARD[i].p), 0) // what whoever is owed would get out of it
-function dodge(S, p, gives, gets, o) {
-  const L = owes(S, p.id).filter(d => d.to !== o.id), n = L.reduce((n, d) => n + d.n, 0); if (!n || p.cash - gives.cash + gets.cash >= n || pays(S, gets) >= pays(S, gives)) return
-  const c = L.find(d => d.to); return `${p.name} owes ${c ? P(S, c.to).name + ' ' : ''}${$(n)}. Until that\u2019s paid, nothing of theirs can go for less than it\u2019s worth.`
+const fire = (S, s) => s.cash + (s.pass || 0) * 500 + s.lots.reduce((n, i) => n + BOARD[i].p / (S.lots[i].m ? 4 : 2), 0)
+const TUT = ['Nice try.', 'Smooth.', 'We all saw that.', 'Bold move.']
+function dodge(S, p, gives, gets, o, you) {
+  const L = owes(S, p.id).filter(d => d.to !== o.id), n = L.reduce((n, d) => n + d.n, 0); if (!n || p.cash - gives.cash + gets.cash >= n || fire(S, gets) >= fire(S, gives)) return
+  const c = L.find(d => d.to), to = c ? P(S, c.to).name : 'the bank', says = TUT[Math.round(n / 50) % TUT.length]
+  return p.id === you ? `${says} ${c ? to : 'The bank'}\u2019s ${$(n)} comes first. Until then, half price is as low as you can go.` : `${says} ${p.name} owes ${to} ${$(n)}. Until that\u2019s paid, half price is as low as it goes.`
 }
-export function tradeProblem(S, t) {
+export function tradeProblem(S, t, you) { // you: whose phone it’s for
   const a = P(S, t.from), b = P(S, t.to)
   if (!a || !b || a === b || a.out || b.out) return 'That player isn\u2019t in the game.'
   const e = side(S, t.from, t.give) || side(S, t.to, t.get); if (e) return e
   if (![t.give, t.get].some(s => s.cash || s.lots.length || s.pass || swapped(s) || Object.keys(s.stay || {}).length)) return 'Put something in the trade first.'
   for (const [p, m, o] of [[a, t.give, t.get], [b, t.get, t.give]]) if (swapped(o) && inHand(S, p.id) - swapped(m) + swapped(o) > HAND) return `${p.name} can only hold ${HAND} cards.`
   for (const [by, m, o] of [[a, t.give, t.get], [b, t.get, t.give]]) for (const g in m.stay || {}) if (!canPromise(S, by.id, m, o).includes(+g)) return `${by.name} wouldn\u2019t own anything in ${GROUPS[g]}.`
-  const e2 = dodge(S, a, t.give, t.get, b) || dodge(S, b, t.get, t.give, a); if (e2) return e2
+  const e2 = dodge(S, a, t.give, t.get, b, you) || dodge(S, b, t.get, t.give, a, you); if (e2) return e2
   const x = S.auction; if (x && x.by) for (const [p, m, o] of [[a, t.give, t.get], [b, t.get, t.give]]) if (p.id === x.by && p.cash - m.cash + o.cash < x.bid) return `${p.name} needs that money for the auction.`
 }
 
@@ -603,7 +605,7 @@ function move(S, id, a, now) {
   if (T === 'offer') {
     const t = { from: id, to: a.to, give: a.give, get: a.get }, asked = S.trades.find(q => q.id === a.re && q.from === a.to && q.to === id)
     if (a.give && a.give.any || a.get && Array.isArray(a.get.cards) && a.get.cards.length && !holds(asked ? named(asked.give) : [], a.get.cards)) return 'That trade doesn\u2019t add up.' // naming a card of theirs only works for one they've offered. Otherwise anybody could find out what somebody holds by asking
-    const e = tradeProblem(S, t); if (e) return e
+    const e = tradeProblem(S, t, id); if (e) return e
     const twin = [...S.trades, ...(S.nope && now - S.nope.at < 4000 ? [S.nope] : [])].find(q => q.from === a.to && q.to === id && alike(q.give, a.get) && alike(q.get, a.give)); if (twin) return S.trades.includes(twin) ? `${P(S, a.to).name} already offers you exactly that.` : 'You just turned exactly that down.' // nobody means to send somebody's own terms back to them. Phones from before version 23 did it when a thumb tapped twice
     const re = S.trades.find(q => q.id === a.re && q.from === a.to && q.to === id) // the offer this one answers: it's off the table the moment there's a different one, not before
     go(); S.trades = S.trades.filter(q => q.from !== id && q !== re); const pick = s => ({ cash: s.cash, lots: s.lots.slice(), pass: s.pass || 0, ...(Object.keys(s.stay || {}).length ? { stay: { ...s.stay } } : {}), ...(named(s).length ? { cards: s.cards.slice() } : {}), ...(s.any ? { any: s.any } : {}) })
@@ -613,7 +615,7 @@ function move(S, id, a, now) {
     const t = S.trades.find(q => q.id === a.id); if (!t) return 'That offer is gone.'
     if (T === 'no') { if (t.to !== id && t.from !== id) return 'Not yours.'; go(); S.trades = S.trades.filter(q => q !== t); if (t.to === id) S.nope = { from: t.from, to: id, give: t.give, get: t.get, at: now }; ev(S, ...t.to === id ? ['nope', { who: id, to: t.from }] : ['void', { from: id, to: t.to, back: true }]); return }
     if (t.to !== id) return 'Not yours.'
-    const e = tradeProblem(S, t); if (e) return e // it stays on the table: whoever is short may have the money again in a minute
+    const e = tradeProblem(S, t, id); if (e) return e // it stays on the table: whoever is short may have the money again in a minute
     const mine = named(t.get).concat(t.get.any ? Array.isArray(a.pick) ? a.pick : [] : []); if (mine.length !== swapped(t.get) || mine.length && !holds(handOf(S, id), mine)) return t.get.any === 1 ? 'Pick the card you\u2019ll hand over first.' : 'Pick the cards you\u2019ll hand over first.'
     go(); S.trades = S.trades.filter(q => q !== t)
     const f = P(S, t.from); if (swapped(t.give) || mine.length) { const A = without(handOf(S, f.id), named(t.give).slice()), B = without(handOf(S, id), mine.slice()); handOf(S, id).push(...A); handOf(S, f.id).push(...B) }
