@@ -78,15 +78,23 @@ export const U = { uMist: { value: 0 }, uDrift: { value: null }, uTime: { value:
 const VS = `
 attribute vec3 col; attribute vec4 f; uniform float uGrow; varying vec3 vC,vN,vW; varying vec4 vF; varying vec2 vU; varying float vY;
 void main(){ vec3 p=position; p.y*=uGrow; vY=p.y; vec4 w=modelMatrix*vec4(p,1.); vW=w.xyz; vN=mat3(modelMatrix)*normal; vC=col; vF=f; vU=uv; if(abs(normal.y)<.5&&f.y<90.){ vU.y*=uGrow; vF.y*=uGrow; } gl_Position=projectionMatrix*viewMatrix*w; }`
-// Fog, for as long as it's in the news. It lies in the middle and between the buildings. What runs on over the spaces and off the edge is `spill` in world.js.
+// Fog, for as long as it's in the news. One bank of it lies over the whole table: thick in the middle and between the buildings, thinner over the spaces. From there `spill` in world.js pours it over the edge, and SEAFOG carries it on across the water into the night (version 41, the owner: "Looks like it suddenly cuts off, make it either wisp out or make it effect the whole environment").
 // Worked out where each point of the board is seen from: how much of the fog the eye looks through to get there, in five steps. Nothing extra is drawn, and it costs nothing when there is none
 export const MIST = `uniform float uMist; uniform sampler2D uDrift;
 float thick(vec3 p){ vec2 q=p.xz; float n=texture2D(uDrift,q*.060+vec2(uTime*.0080,uTime*.0030)+p.y*.040).r*.62+texture2D(uDrift,q*.150-vec2(uTime*.0130,-uTime*.0060)-p.y*.070).g*.38; float r=max(abs(p.x),abs(p.z));
-  return (.22+2.3*smoothstep(.39,.61,n))*exp(-max(p.y,0.)*1.5)*smoothstep(4.85,4.10,r)*mix(.62,1.,smoothstep(.7,1.5,length(q))); }
+  return (.22+2.3*smoothstep(.39,.61,n))*exp(-max(p.y,0.)*1.5)*mix(.92,1.,smoothstep(5.0,3.9,r))*mix(.62,1.,smoothstep(.7,1.5,length(q))); }
 vec3 mist(vec3 o,vec3 w){ if(uMist<.004) return o; vec3 d=w-cameraPosition; float L=length(d); d/=L; float t0=clamp((1.9-cameraPosition.y)/min(d.y,-.02),0.,L), dt=(L-t0)/5.; if(dt<.0004) return o;
   float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))), T=1.; vec3 A=vec3(0.);
   for(int i=0;i<5;i++){ vec3 p=cameraPosition+d*(t0+(float(i)+j)*dt); float a=1.-exp(-thick(p)*uMist*dt); vec3 f=mix(vec3(.262,.232,.236),vec3(.232,.244,.318),smoothstep(0.,.8,p.y)); A+=T*a*f; T*=1.-a; }
   return o*T+A+o*(1.-T)*.30; }
+`
+// The fog on the water: two sheets of it that drift past each other, one a little above the other, over a haze that grows with the distance. Big banks with darker water between them, so it never looks like a grey floor
+export const HAZE = 'vec3(.112,.106,.142)'
+export const SEAFOG = `uniform float uMist; uniform sampler2D uDrift;
+float bank(vec2 q,float h){ return texture2D(uDrift,q*.021+vec2(uTime*.0022+h,uTime*.0011)).r*.60+texture2D(uDrift,q*.070-vec2(uTime*.0060,-uTime*.0030)+h*.7).g*.40; }
+vec3 seafog(vec3 c,vec3 w,float bd){ if(uMist<.004) return c; float m=min(uMist,1.); vec3 v=w-cameraPosition; float L=length(v); vec2 up=v.xz/max(-v.y,.6); float near=exp(-max(bd,0.)*.11);
+  float a=smoothstep(.36,.66,bank(w.xz,0.)), b=smoothstep(.40,.68,bank(w.xz-up*.55,.37)); float d=1.-(1.-a*mix(.44,.78,near))*(1.-b*mix(.30,.46,near)); d=max(d,mix(.16,.34,near));
+  c=mix(c,mix(vec3(.150,.143,.186),vec3(.335,.322,.392),(a*.6+b*.4)*mix(.45,1.,near)),d*m); return mix(c,${HAZE},(1.-exp(-L*.0105))*.92*m); }
 `
 const FS = `
 precision highp float; uniform vec3 uOwn,uRight; uniform mat4 modelMatrix; uniform float uLit,uTime,uFade,uCity,uPop,uDeep,uHush,uKey,uPane; varying vec3 vC,vN,vW; varying vec4 vF; varying vec2 vU; varying float vY;

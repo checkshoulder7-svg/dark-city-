@@ -487,24 +487,34 @@ export const canPromise = (S, by, mine, theirs) => GROUPS.map((_, g) => g).filte
 const clean = s => String(s || '').replace(/[\u0000-\u001f<>&"'`\u200b-\u200f\u202a-\u202e]/g, '').replace(/\s+/g, ' ').trim().slice(0, 12).trim()
 export { clean as cleanName }
 const whole = n => Number.isInteger(n) && n >= 0 && n < 1e7
+// Arsenal cards in a trade (version 41, the owner: "When arsenal is turned on you should be able to trade them"). Hands stay secret: you offer cards of your own by name, and ask for some of theirs without knowing what they hold. Whoever says yes picks which ones to hand over.
+// In one side of a trade: cards: ['wreck'], any: how many of their choice. Other players only ever see how many cards change hands
+const named = s => s.cards || [], swapped = s => named(s).length + (s.any || 0), inHand = (S, id) => S.hands ? (S.hands[id] || []).length : (S.cards || {})[id] || 0
+const holds = (H, L) => { const c = H.slice(); return L.every(k => { const j = c.indexOf(k); return j >= 0 && !!c.splice(j, 1) }) }, without = (H, L) => { for (const k of L) H.splice(H.indexOf(k), 1); return L }
+const WORTH = { wreck: 800, train: 500, bulb: 600, umbrella: 500, letter: 450, case: 500, shades: 400 }, least = (H, n) => H.slice().sort((a, b) => WORTH[a] - WORTH[b]).slice(0, n), cardSum = L => L.reduce((n, k) => n + WORTH[k], 0)
+const cardless = s => ({ ...s, cards: undefined, any: swapped(s) || undefined }) // what everybody else gets to see
 function side(S, id, s) {
   if (!s || !whole(s.cash) || !Array.isArray(s.lots) || s.lots.length > 30 || new Set(s.lots).size !== s.lots.length || !whole(s.pass || 0)) return 'That trade doesn\u2019t add up.'
   const p = P(S, id)
   if (s.cash > p.cash) return `${p.name} doesn\u2019t have that much cash.`
   if ((s.pass || 0) > p.passes) return `${p.name} has no customs pass.`
   if (!s.lots.every(i => canTrade(S, id, i))) return 'One of those can\u2019t be traded right now.'
+  if (s.cards !== undefined && (!Array.isArray(s.cards) || s.cards.length > HAND || !s.cards.every(arm)) || !whole(s.any || 0) || swapped(s) && !S.opts.arms) return 'That trade doesn\u2019t add up.'
+  if (swapped(s) > inHand(S, id)) return `${p.name} doesn\u2019t have that many cards.`
+  if (S.hands && !holds(S.hands[id] || [], named(s))) return 'One of those cards isn\u2019t there any more.'
   if (s.stay !== undefined && (!s.stay || typeof s.stay !== 'object' || !Object.keys(s.stay).every(g => GROUPS[g] && whole(s.stay[g]) && s.stay[g] >= 1 && s.stay[g] <= MAXSTAY))) return 'That trade doesn\u2019t add up.'
 }
 // An offer is off for good once one of the cities in it belongs to somebody else. Both sides are told. Being short of money, or a building in the way, can pass, so those stay.
-function prune(S, gone = t => P(S, t.from).out || P(S, t.to).out || t.give.lots.some(i => !S.lots[i] || S.lots[i].o !== t.from) || t.get.lots.some(i => !S.lots[i] || S.lots[i].o !== t.to), back) {
+function prune(S, gone = t => P(S, t.from).out || P(S, t.to).out || t.give.lots.some(i => !S.lots[i] || S.lots[i].o !== t.from) || t.get.lots.some(i => !S.lots[i] || S.lots[i].o !== t.to) || [[t.from, t.give], [t.to, t.get]].some(([id, s]) => swapped(s) > inHand(S, id) || !holds(S.hands && S.hands[id] || [], named(s))), back) {
   if (S.phase === 'play') for (const t of S.trades.filter(gone)) { S.trades = S.trades.filter(q => q !== t); ev(S, 'void', { from: t.from, to: t.to, back }) }
 }
-const alike = (x, y) => { const k = s => JSON.stringify([s.cash || 0, [...s.lots].sort((a, b) => a - b), s.pass ? 1 : 0, Object.entries(s.stay || {}).filter(e => e[1]).sort()]); return k(x) === k(y) }
+const alike = (x, y) => { const k = s => JSON.stringify([s.cash || 0, [...s.lots].sort((a, b) => a - b), s.pass ? 1 : 0, Object.entries(s.stay || {}).filter(e => e[1]).sort(), named(s).slice().sort(), s.any || 0]); return k(x) === k(y) }
 export function tradeProblem(S, t) {
   const a = P(S, t.from), b = P(S, t.to)
   if (!a || !b || a === b || a.out || b.out) return 'That player isn\u2019t in the game.'
   const e = side(S, t.from, t.give) || side(S, t.to, t.get); if (e) return e
-  if (![t.give, t.get].some(s => s.cash || s.lots.length || s.pass || Object.keys(s.stay || {}).length)) return 'Put something in the trade first.'
+  if (![t.give, t.get].some(s => s.cash || s.lots.length || s.pass || swapped(s) || Object.keys(s.stay || {}).length)) return 'Put something in the trade first.'
+  for (const [p, m, o] of [[a, t.give, t.get], [b, t.get, t.give]]) if (swapped(o) && inHand(S, p.id) - swapped(m) + swapped(o) > HAND) return `${p.name} can only hold ${HAND} cards.`
   for (const [by, m, o] of [[a, t.give, t.get], [b, t.get, t.give]]) for (const g in m.stay || {}) if (!canPromise(S, by.id, m, o).includes(+g)) return `${by.name} wouldn\u2019t own anything in ${GROUPS[g]}.`
   const x = S.auction; if (x && x.by) for (const [p, m, o] of [[a, t.give, t.get], [b, t.get, t.give]]) if (p.id === x.by && p.cash - m.cash + o.cash < x.bid) return `${p.name} needs that money for the auction.`
 }
@@ -583,10 +593,12 @@ function move(S, id, a, now) {
   }
   // Trades work at any time, also during an auction or while everybody waits for a headline. (The owner: "looks like sometimes trades don't go through". Until version 18 an auction threw every offer away and nobody was told.)
   if (T === 'offer') {
-    const t = { from: id, to: a.to, give: a.give, get: a.get }, e = tradeProblem(S, t); if (e) return e
+    const t = { from: id, to: a.to, give: a.give, get: a.get }, asked = S.trades.find(q => q.id === a.re && q.from === a.to && q.to === id)
+    if (a.give && a.give.any || a.get && Array.isArray(a.get.cards) && a.get.cards.length && !holds(asked ? named(asked.give) : [], a.get.cards)) return 'That trade doesn\u2019t add up.' // naming a card of theirs only works for one they've offered. Otherwise anybody could find out what somebody holds by asking
+    const e = tradeProblem(S, t); if (e) return e
     const twin = [...S.trades, ...(S.nope && now - S.nope.at < 4000 ? [S.nope] : [])].find(q => q.from === a.to && q.to === id && alike(q.give, a.get) && alike(q.get, a.give)); if (twin) return S.trades.includes(twin) ? `${P(S, a.to).name} already offers you exactly that.` : 'You just turned exactly that down.' // nobody means to send somebody's own terms back to them. Phones from before version 23 did it when a thumb tapped twice
     const re = S.trades.find(q => q.id === a.re && q.from === a.to && q.to === id) // the offer this one answers: it's off the table the moment there's a different one, not before
-    go(); S.trades = S.trades.filter(q => q.from !== id && q !== re); const pick = s => ({ cash: s.cash, lots: s.lots.slice(), pass: s.pass || 0, ...(Object.keys(s.stay || {}).length ? { stay: { ...s.stay } } : {}) })
+    go(); S.trades = S.trades.filter(q => q.from !== id && q !== re); const pick = s => ({ cash: s.cash, lots: s.lots.slice(), pass: s.pass || 0, ...(Object.keys(s.stay || {}).length ? { stay: { ...s.stay } } : {}), ...(named(s).length ? { cards: s.cards.slice() } : {}), ...(s.any ? { any: s.any } : {}) })
     S.trades.push({ id: S.tid++, from: id, to: a.to, give: pick(a.give), get: pick(a.get), at: now, r: S.round, ...(re ? { re: true } : {}) }); ev(S, 'offer', { who: id, to: a.to }); return
   }
   if (T === 'yes' || T === 'no') {
@@ -594,13 +606,14 @@ function move(S, id, a, now) {
     if (T === 'no') { if (t.to !== id && t.from !== id) return 'Not yours.'; go(); S.trades = S.trades.filter(q => q !== t); if (t.to === id) S.nope = { from: t.from, to: id, give: t.give, get: t.get, at: now }; ev(S, ...t.to === id ? ['nope', { who: id, to: t.from }] : ['void', { from: id, to: t.to, back: true }]); return }
     if (t.to !== id) return 'Not yours.'
     const e = tradeProblem(S, t); if (e) return e // it stays on the table: whoever is short may have the money again in a minute
+    const mine = named(t.get).concat(t.get.any ? Array.isArray(a.pick) ? a.pick : [] : []); if (mine.length !== swapped(t.get) || mine.length && !holds(handOf(S, id), mine)) return t.get.any === 1 ? 'Pick the card you\u2019ll hand over first.' : 'Pick the cards you\u2019ll hand over first.'
     go(); S.trades = S.trades.filter(q => q !== t)
-    const f = P(S, t.from)
+    const f = P(S, t.from); if (swapped(t.give) || mine.length) { const A = without(handOf(S, f.id), named(t.give).slice()), B = without(handOf(S, id), mine.slice()); handOf(S, id).push(...A); handOf(S, f.id).push(...B) }
     f.cash += t.get.cash - t.give.cash; p.cash += t.give.cash - t.get.cash
     f.passes += t.get.pass - t.give.pass; p.passes += t.give.pass - t.get.pass
     for (const [L, to, from] of [[t.give.lots, id, f.id], [t.get.lots, f.id, id]]) for (const i of L) { bank(S, i); S.tally.via[i] = { who: to, from, r: S.round, n: 0 }; S.lots[i].o = to }
     promise(S, f.id, id, t.give.stay); promise(S, id, f.id, t.get.stay); tidy(S)
-    ev(S, 'deal', { who: id, to: f.id, a: t.give, b: t.get }); say(S, `${f.name} and ${p.name} make a trade`, f.id); gotSet(S, p.id, t.give.lots); gotSet(S, f.id, t.get.lots)
+    ev(S, 'deal', { who: id, to: f.id, a: t.give, b: mine.length ? { ...t.get, cards: mine, any: undefined } : t.get }); say(S, `${f.name} and ${p.name} make a trade`, f.id); gotSet(S, p.id, t.give.lots); gotSet(S, f.id, t.get.lots)
     S.claims = S.claims.filter(c => S.lots[c.i] && S.lots[c.i].o === c.to)
     return
   }
@@ -696,7 +709,8 @@ function gain(S, t, id) { // what the trade is worth to id, minus a share of wha
   for (const i of t.give.lots) c.lots[i] = { ...c.lots[i], o: t.to }
   for (const i of t.get.lots) c.lots[i] = { ...c.lots[i], o: t.from }
   const mine = t.from === id ? t.get : t.give, theirs = t.from === id ? t.give : t.get
-  const cash = mine.cash - theirs.cash + (mine.pass - theirs.pass) * 500 + .45 * comfort(S, c.lots, o, mine.stay) - .6 * comfort(S, c.lots, id, theirs.stay)
+  const card = (s, by) => cardSum(named(s)) + (s.any ? id === by ? cardSum(least((S.hands || {})[by] || [], s.any)) : 350 * s.any : 0) // what they'd hand over themselves is the one they need least
+  const cash = mine.cash - theirs.cash + (swapped(mine) || swapped(theirs) ? card(mine, o) - 1.3 * card(theirs, id) : 0) + (mine.pass - theirs.pass) * 500 + .45 * comfort(S, c.lots, o, mine.stay) - .6 * comfort(S, c.lots, id, theirs.stay)
   const theirsNow = hold(c, o) - b0 - cash; return hold(c, id) - a0 + cash + (mates(S, id, o) ? .5 * theirsNow : -.22 * Math.max(0, theirsNow)) // what helps a partner helps you
 }
 function comfort(S, lots, by, stay) { // roughly what free stays with somebody are worth: how often they'd come up in the rest of the game, times the rent there
@@ -770,7 +784,7 @@ export function answers(S, now) { // computer players' replies to offers and auc
     }
     return null
   }
-  for (const t of S.trades) { const p = P(S, t.to); if (p.bot) return [p.id, { t: gain(S, t, p.id) > 130 && p.cash + t.give.cash - t.get.cash > 500 && !tradeProblem(S, t) ? 'yes' : 'no', id: t.id }, 1600] }
+  for (const t of S.trades) { const p = P(S, t.to); if (p.bot) return [p.id, { t: gain(S, t, p.id) > 130 && p.cash + t.give.cash - t.get.cash > 500 && !tradeProblem(S, t) ? 'yes' : 'no', id: t.id, ...(t.get.any ? { pick: least(S.hands[p.id] || [], t.get.any) } : {}) }, 1600] }
   return null
 }
 // Rent that a computer player spots, or that is collected for somebody whose phone has dropped
@@ -788,5 +802,5 @@ function board40(S) {
   const to = OLD36(), T = i => to[i], side = s => ({ ...s, lots: s.lots.map(T) })
   return { ...S, v: 4, news: [], paper: [], lots: Object.fromEntries(Object.entries(S.lots).map(([i, L]) => [T(+i), L])), players: S.players.map(p => ({ ...p, pos: T(p.pos) })), claims: (S.claims || []).map(c => ({ ...c, i: T(c.i) })), auction: S.auction && { ...S.auction, i: T(S.auction.i) }, trades: (S.trades || []).map(t => ({ ...t, give: side(t.give), get: side(t.get) })), ev: [], evMs: 0 }
 }
-export function view(S, pid) { const { rng, deck, bt, paper, ed, hist, tally, nope, hits, arms, hands, dim, goals, paid, ...o } = S; if (S.opts.goals && goals) { o.goal = goals[pid] && { ...goals[pid], at: S.phase === 'play' && !(P(S, pid) || {}).out ? progress(S, pid, goals[pid].k) : undefined }; o.goals = Object.fromEntries(Object.entries(goals).filter(([, g]) => g.r || S.phase === 'over')) } if (S.opts.arms) { o.hand = (hands || {})[pid] || []; o.cards = Object.fromEntries(S.players.map(p => [p.id, ((hands || {})[p.id] || []).length])); o.dim = !!(dim || {})[pid]; o.ev = S.ev.map(e => e.t === 'got' && e.who !== pid ? { ...e, c: undefined } : e) } if (S.phase === 'over') Object.assign(o, { hist, tally }); if (o.desk && o.desk.who !== pid) { const { a, n, ...d } = o.desk; o.desk = d } // only the person at the desk sees what's on it
+export function view(S, pid) { const { rng, deck, bt, paper, ed, hist, tally, nope, hits, arms, hands, dim, goals, paid, ...o } = S; if (S.opts.goals && goals) { o.goal = goals[pid] && { ...goals[pid], at: S.phase === 'play' && !(P(S, pid) || {}).out ? progress(S, pid, goals[pid].k) : undefined }; o.goals = Object.fromEntries(Object.entries(goals).filter(([, g]) => g.r || S.phase === 'over')) } if (S.opts.arms) { o.hand = (hands || {})[pid] || []; o.cards = Object.fromEntries(S.players.map(p => [p.id, ((hands || {})[p.id] || []).length])); o.dim = !!(dim || {})[pid]; o.tca = 1 /* this table knows cards in a trade. Phones only offer them where it does */; o.ev = S.ev.map(e => e.t === 'got' && e.who !== pid ? { ...e, c: undefined } : e.t === 'deal' && e.who !== pid && e.to !== pid ? { ...e, a: cardless(e.a), b: cardless(e.b) } : e); o.trades = S.trades.map(t => t.from !== pid && t.to !== pid ? { ...t, give: cardless(t.give), get: cardless(t.get) } : t) } if (S.phase === 'over') Object.assign(o, { hist, tally }); if (o.desk && o.desk.who !== pid) { const { a, n, ...d } = o.desk; o.desk = d } // only the person at the desk sees what's on it
   o.claims = S.claims.map(({ id, who, to, i, n, q }) => ({ id, who, to, i, n, ...(q ? { q } : {}) })); return o }
