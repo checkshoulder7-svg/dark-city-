@@ -509,6 +509,13 @@ function prune(S, gone = t => P(S, t.from).out || P(S, t.to).out || t.give.lots.
   if (S.phase === 'play') for (const t of S.trades.filter(gone)) { S.trades = S.trades.filter(q => q !== t); ev(S, 'void', { from: t.from, to: t.to, back }) }
 }
 const alike = (x, y) => { const k = s => JSON.stringify([s.cash || 0, [...s.lots].sort((a, b) => a - b), s.pass ? 1 : 0, Object.entries(s.stay || {}).filter(e => e[1]).sort(), named(s).slice().sort(), s.any || 0]); return k(x) === k(y) }
+// Nobody gives their things away when they've lost (version 42, the owner: "Players are trading off their properties when they lose so the ppl they land on don't get the payout"). From the moment you land on somebody until they're paid, a trade has to leave you able to pay them, or bring in at least as much as it gives away. Selling a city to save yourself still works, and so does any deal with the one you owe.
+export const owes = (S, id) => S.dues.filter(d => d.who === id).concat(S.claims.filter(c => c.who === id))
+const pays = (S, s) => s.cash + (s.pass || 0) * 500 + s.lots.reduce((n, i) => n + (S.lots[i].m ? BOARD[i].p / 2 : BOARD[i].p), 0) // what whoever is owed would get out of it
+function dodge(S, p, gives, gets, o) {
+  const L = owes(S, p.id).filter(d => d.to !== o.id), n = L.reduce((n, d) => n + d.n, 0); if (!n || p.cash - gives.cash + gets.cash >= n || pays(S, gets) >= pays(S, gives)) return
+  const c = L.find(d => d.to); return `${p.name} owes ${c ? P(S, c.to).name + ' ' : ''}${$(n)}. Until that\u2019s paid, nothing of theirs can go for less than it\u2019s worth.`
+}
 export function tradeProblem(S, t) {
   const a = P(S, t.from), b = P(S, t.to)
   if (!a || !b || a === b || a.out || b.out) return 'That player isn\u2019t in the game.'
@@ -516,6 +523,7 @@ export function tradeProblem(S, t) {
   if (![t.give, t.get].some(s => s.cash || s.lots.length || s.pass || swapped(s) || Object.keys(s.stay || {}).length)) return 'Put something in the trade first.'
   for (const [p, m, o] of [[a, t.give, t.get], [b, t.get, t.give]]) if (swapped(o) && inHand(S, p.id) - swapped(m) + swapped(o) > HAND) return `${p.name} can only hold ${HAND} cards.`
   for (const [by, m, o] of [[a, t.give, t.get], [b, t.get, t.give]]) for (const g in m.stay || {}) if (!canPromise(S, by.id, m, o).includes(+g)) return `${by.name} wouldn\u2019t own anything in ${GROUPS[g]}.`
+  const e2 = dodge(S, a, t.give, t.get, b) || dodge(S, b, t.get, t.give, a); if (e2) return e2
   const x = S.auction; if (x && x.by) for (const [p, m, o] of [[a, t.give, t.get], [b, t.get, t.give]]) if (p.id === x.by && p.cash - m.cash + o.cash < x.bid) return `${p.name} needs that money for the auction.`
 }
 
@@ -649,7 +657,8 @@ function move(S, id, a, now) {
     go(); L.m = false; p.cash -= clearCost(i); ev(S, 'mort', { who: id, i }); return
   }
   if (T === 'settle') { if (!short) return 'You don\u2019t owe anything.'; if (p.cash < due.n) return `You\u2019re still ${$(due.n - p.cash)} short.`; go(); settle(S); return }
-  if (T === 'fold') { go(); fold(S, p, short ? due.to : (mate(S, id) || {}).id); return } // whoever stops without owing anything leaves it all to their partner
+  if (T === 'fold') { // whoever stops without owing anything leaves it all to their partner. Giving up before a landlord has asked doesn't cheat them either
+    const c = S.claims.filter(c => c.who === id).sort((x, y) => y.n - x.n)[0], to = short ? due.to : c && c.n > p.cash ? c.to : (mate(S, id) || {}).id; go(); fold(S, p, to); return }
 
   if (!myTurn(S, id)) return 'It isn\u2019t your turn.'
   if (T === 'fee' || T === 'pass') {
