@@ -684,7 +684,7 @@ function sending(o) { // the paper stays where it is until the table has really 
 // ---------- the chat ----------
 // Above your own bar, on the left: a small button, and beside it what was just said, straight on the night behind it and gone again after a few seconds. The button opens the last lines and a place to type. (The owner: "something small and transparent in the bottom left above the player icon would be a good addition")
 let talk = null // the last lines, or null at a table that doesn't know the chat (a phone on version 43 is hosting)
-let heardTo = 0, typing = false, mine2 = '' /* what's being typed */, saying = null /* on its way to the table */, lnT, sayT, chatShut = 0
+let heardTo = 0, typing = false /* or { pc, h }: on a computer or not, and how high the screen was before the keyboard */, mine2 = '' /* what's being typed */, saying = null /* on its way to the table */, lnT, sayT, chatShut = 0
 const chatHere = () => !!talk && !!link && (link.kind !== 'solo' || __TRY__) && store.get('chat', true), kbd = () => window.CL_TEST && window.__vv || window.visualViewport, mouse = matchMedia('(hover:hover) and (pointer:fine)')
 const lineOf = l => { const p = D && G.P(D, l.w); return `<b style="--c:${p ? col(p) : 'var(--m)'}">${l.w === you ? 'You' : esc(l.n)}</b> <bdi>${esc(l.x)}</bdi>` }
 function talkIn(m) {
@@ -702,30 +702,32 @@ function lines() { // what was said since the last time, as soon as somebody can
   while (box.children.length > max) box.firstChild.remove()
 }
 function chatLog() { const el = $('#chat .clog'); if (!el) return; const low = el.scrollHeight - el.scrollTop - el.clientHeight < 30; put(el, talk.map(l => `<p>${lineOf(l)}</p>`).join('')); el.hidden = !talk.length; if (low || !el._was) el.scrollTop = el.scrollHeight; el._was = true }
+const logHigh = n => { const c = $('#chat .clog'), h = Math.max(0, Math.round(n)) + 'px'; if (c && c.style.maxHeight !== h) { c.style.maxHeight = h; c.scrollTop = c.scrollHeight } } // the newest line stays the one you see
 function placeChat() {
   const el = $('#chat'); if (!el || !D) return; const g = $('#game'), on = chatHere() && !holding() && !aim && (!$('#over').innerHTML || !!$('.solo')), box = $('#chat .cbox'); el.hidden = !on; g.classList.toggle('tk', on); if (!on) { if (typing) closeChat(); return }
   const at = q => { const e = $(q); return e && e.offsetHeight ? e.getBoundingClientRect() : null }, G0 = g.getBoundingClientRect(), low = $('.solo') ? at('.solo') : $('#card').firstElementChild ? at('#card') : at('#dock'), t = at('#tops'), w = wide(), st = el.style, v = kbd(), edge = v ? Math.min(innerHeight, v.offsetTop + v.height) : innerHeight, room = low ? low.top - (t ? t.bottom : 0) - 16 : 0
-  const col2 = w && low && room > 48; el.classList.toggle('open', typing); el.classList.toggle('sidec', !!col2); el.classList.remove('kb', 'up'); st.left = st.right = st.top = ''; if (!low) return
+  const col2 = w && low && room > 48; el.classList.toggle('open', typing); el.classList.toggle('sidec', !!col2); el.classList.remove('kb', 'up'); st.left = st.right = st.top = st.bottom = ''; if (!low) return
   $('#chat>button').hidden = !you || typing; if (!typing && box.firstChild) put(box, '')
   const above = w ? (col2 ? G0.bottom - low.top + 8 + 'px' : `calc(var(--sb) + ${10 + ['#park', '#peek'].reduce((n, q) => n + ($(q).firstElementChild ? $(q).offsetHeight + 8 : 0), 0)}px)`) : $('#vw').style.bottom
-  if (typing) { // with the keyboard up, right on top of it. It takes a moment to come, and until then this waits where the keyboard ended last time
-    const up = typing.h - edge > 120, soon = !mouse.matches && !up && Date.now() - typing.at < 700; if (up) store.set('kb', Math.round(typing.h - edge)); el.classList.toggle('kb', up || soon)
-    st.bottom = up ? G0.bottom - edge + 6 + 'px' : soon ? Math.min(store.get('kb', innerHeight * .44), innerHeight * .6) + 6 + 'px' : above; const c = $('#chat .clog'); if (c) c.style.maxHeight = Math.max(0, Math.min(190, (up ? edge - (v ? v.offsetTop : 0) : innerHeight * .5) - 90)) + 'px'; return
+  if (typing && typing.pc) { st.bottom = above; return logHigh(Math.min(190, innerHeight * .5 - 90)) }
+  if (typing) { // on a phone at the top, under the other players, like a letter. A keyboard takes the bottom half, and many phones don't say that it's there (full screen on Android): in version 44 this stood at the bottom and went behind it (the owner: "it goes back under your keyboard and you can't see what your typing")
+    const y = v ? v.offsetTop : 0, end = Math.min(y + typing.h * (w ? .4 : .46), edge - 6), top = Math.max(y + 6, Math.min(w || !t ? y + 8 : t.bottom + 8, end - 112)); el.classList.add('kb'); st.top = top - G0.top + 'px'; st.bottom = 'auto'; return logHigh(Math.min(124, end - top - 52))
   }
   st.bottom = above; if (!w) { const c = !$('#clk').hidden; st.right = `calc(var(--sr) + ${c ? 158 : 62}px)`; if (innerWidth - 62 - (c ? 158 : 62) < 150) { el.classList.add('up'); st.right = 'calc(var(--sr) + 62px)' } } else if (!col2) st.right = innerWidth - low.left + 8 + 'px'
 }
 function openChat() { // the keyboard may only come up right after a tap, so this has to happen at once
-  if (!chatHere() || !you || typing) return; unpeek(); typing = { at: Date.now(), h: Math.max(innerHeight, (kbd() || { height: 0 }).height) }; heardTo = talk.length ? talk[talk.length - 1].id : heardTo; $('#chat .lns').innerHTML = ''; play('step')
+  if (!chatHere() || !you || typing) return; unpeek(); typing = { pc: pressed ? pressed === 'mouse' : mouse.matches, h: innerHeight }; heardTo = talk.length ? talk[talk.length - 1].id : heardTo; $('#chat .lns').innerHTML = ''; play('step')
   $('#chat .cbox').innerHTML = `<div class="clog scroll"></div><div class="crow"><input id="tx" maxlength="${SAID}" placeholder="Say it to everybody" aria-label="Your message to everybody" enterkeyhint="send" autocomplete="off" autocapitalize="sentences"><button data-a="chat-go" aria-label="Send">${icon('next')}</button></div>`
-  const i = $('#tx'); i.value = mine2; chatLog(); placeChat(); chatLog(); i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length); setTimeout(placeChat, 320); setTimeout(placeChat, 720)
+  const i = $('#tx'); i.value = mine2; chatLog(); placeChat(); chatLog(); i.focus({ preventScroll: true }); i.setSelectionRange(i.value.length, i.value.length)
 }
 function closeChat() { if (!typing) return; typing = false; chatShut = closedAt = Date.now(); const i = $('#tx'); if (i) i.blur(); const b = $('#chat .cbox'); if (b) b.innerHTML = ''; placeChat() }
 function sayIt() {
   const i = $('#tx'); if (!i) return; const x = i.value.trim(); if (!x) return closeChat(); if (saying) return; if (!link || !link.send({ t: 'talk', x })) return tell('Not connected right now. Try again in a second.')
-  saying = x; mine2 = i.value = ''; clearTimeout(sayT); sayT = setTimeout(() => { if (saying) { unsent(); tell('That didn\u2019t go out. It\u2019s still in the chat.') } }, 5000); if (mouse.matches) i.focus(); else closeChat() // on a phone the keyboard hides half the game, so it goes away again
+  saying = x; mine2 = i.value = ''; clearTimeout(sayT); sayT = setTimeout(() => { if (saying) { unsent(); tell('That didn\u2019t go out. It\u2019s still in the chat.') } }, 5000); if (typing.pc) i.focus(); else closeChat() // on a phone the keyboard hides half the game, so it goes away again
 }
 function unsent() { if (!saying) return; clearTimeout(sayT); mine2 = saying; saying = null; const i = $('#tx'); if (i && !i.value) i.value = mine2 }
-document.addEventListener('pointerdown', e => { if (typing && !e.target.closest('#chat')) closeChat() }, true)
+let pressed = '' // mouse, touch or pen: what the last press was made with. A phone's own word for what it has isn't always right
+document.addEventListener('pointerdown', e => { pressed = e.pointerType; if (typing && !e.target.closest('#chat')) closeChat() }, true)
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lines() })
 if (window.visualViewport) for (const t of ['resize', 'scroll']) visualViewport.addEventListener(t, () => { if (typing) placeChat() })
 // the notice: a card like the news, once in the middle of the screen for everybody, then a mark in the strip for as long as it's up

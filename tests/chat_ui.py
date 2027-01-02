@@ -23,10 +23,22 @@ with sync_playwright() as p:
     for g in A:
         L=g.evaluate("[...document.querySelectorAll('.lns p')].map(p=>p.innerText)"); ok(len(L)==2 and 'Paris?' in L[0],f'{N[g]}: both lines stand there {L}'); n=r(g,'.lns'); ok(not hit(n,r(g,'#dock')) and not hit(n,r(g,'#vw')) and not hit(n,r(g,'#tops')) and n[2]<=int(N[g].split('x')[0]),f'{N[g]}: and cover no button {[round(v) for v in n]}'); ok(g.evaluate("getComputedStyle(document.querySelector('.lns')).pointerEvents")=='none',f'{N[g]}: you can turn the board right through them')
     for g,nm in zip(A,'azkc'): g.screenshot(path=f'/tmp/c_{nm}.png')
-    # typing on a phone: the keyboard comes up, the box sits on it, and sending puts everything back
-    for g,kb in ((a,336),(z,230)):
-        H=int(N[g].split('x')[1]); J=g.evaluate; tap(g,'#chat>button'); ok(J("document.activeElement.id")=='tx',f'{N[g]}: a tap and you can type'); J("([h])=>{window.__vv={height:h,offsetTop:0};visualViewport.dispatchEvent(new Event('resize'))}",[H-kb]); time.sleep(.5); q=r(g,'#chat'); ok(q[3]<=H-kb and q[3]>H-kb-14 and q[1]>=0,f'{N[g]}: right on top of the keyboard {[round(v) for v in q]}'); g.keyboard.type('Five and a half?'); g.screenshot(path=f'/tmp/c_kb{H}.png')
-        n=J("__cl.S.seq"); g.keyboard.press('Enter'); time.sleep(.9); ok(not J("!!document.querySelector('#tx')") and J("document.activeElement.id")!='tx','sent, and the keyboard is gone'); J("window.__vv=null"); ok('Five and a half?' in k.inner_text('.lns') and 'You' in g.inner_text('.lns'),f'{N[g]}: everybody has it'); ok(J("__cl.S.seq")==n,'and nothing in the game moved')
+    # typing on a phone. A keyboard either shrinks the page (most browsers), only what you see of it (iPhone), or, in full screen on Android, lies over it and no page is told: whichever it is, the box has to be in the part that's left
+    for g,kb in ((a,390),(z,300),(k,225)):
+        W,H=map(int,N[g].split('x')); J=g.evaluate
+        for how in ('nobody is told','the page shrinks','an iPhone'):
+            g.tap('#chat>button'); ok(J("document.activeElement.id")=='tx',f'{N[g]}, {how}: a tap and you can type'); y=0
+            if how=='the page shrinks': g.set_viewport_size({'width':W,'height':H-kb})
+            if how=='an iPhone': y=40; J("([h,y])=>{window.__vv={height:h,offsetTop:y};visualViewport.dispatchEvent(new Event('resize'))}",[H-kb,y])
+            seen=[]
+            for w8 in (.1,.5,.6,.8): time.sleep(w8); seen.append(r(g,'#chat .crow')+r(g,'#chat'))
+            ok(all(q[1]>=y and q[3]<=y+H-kb and q[5]>=y and q[4]>=0 and q[6]<=W for q in seen),f'{N[g]}, {how}: what you type stays in sight, now and later {[round(v) for v in seen[-1][:4]]} of {H-kb}')
+            ok(J("(()=>{const c=document.querySelector('.clog'),p=c.lastElementChild;return !p||p.getBoundingClientRect().bottom<=c.getBoundingClientRect().bottom+1&&p.getBoundingClientRect().top>=c.getBoundingClientRect().top-1})()"),'and the newest line is the one right above it')
+            g.keyboard.type('Five and a half? '+how); 
+            if how=='nobody is told': g.screenshot(path=f'/tmp/c_kb{H}.png')
+            n=J("__cl.S.seq"); g.keyboard.press('Enter'); time.sleep(.3); J("window.__vv=null"); g.set_viewport_size({'width':W,'height':H}); time.sleep(.7); ok(not J("!!document.querySelector('#tx')") and J("document.activeElement.id")!='tx','sent, and the keyboard is gone'); back="(()=>{const x=document.querySelector('#chat>button').getBoundingClientRect(),d=document.querySelector('#dock').getBoundingClientRect();return x.bottom<=d.top+1&&d.top-x.bottom<12})()"; end=time.time()+4
+            while time.time()<end and not J(back): time.sleep(.2)
+            x,d=r(g,'#chat>button'),r(g,'#dock'); ok(x and x[3]<=d[1]+1 and d[1]-x[3]<12,f'the button is back above your bar {[round(v) for v in x]}'); ok(how in c.inner_text('.lns') and 'You' in g.inner_text('.lns'),f'{N[g]}: everybody has it'); ok(J("__cl.S.seq")==n,'and nothing in the game moved')
     # words are never lost
     J=a.evaluate; tap(a,'#chat>button'); a.keyboard.type('Half a thou'); J("document.querySelector('#game').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))"); ok(not J("!!document.querySelector('#tx')"),'a tap beside it closes it'); time.sleep(.5); tap(a,'#chat>button'); ok(J("document.querySelector('#tx').value")=='Half a thou','and what you were typing is still there'); tap(a,'#chat .crow button'); time.sleep(.7); ok('Half a thou' in z.inner_text('.lns'),'the arrow sends too')
     J("window.__s=__cl.link.send;__cl.link.send=()=>false"); tap(a,'#chat>button'); a.keyboard.type('no net'); a.keyboard.press('Enter'); time.sleep(.3); ok(J("document.querySelector('#tx').value")=='no net' and 'Not connected' in J("document.querySelector('#toast').innerText"),'without a connection it says so and keeps the words'); J("__cl.link.send=window.__s"); a.keyboard.press('Escape'); ok(not J("!!document.querySelector('#tx')"),'Escape closes it')
