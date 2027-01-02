@@ -7,20 +7,23 @@ const READ = 700, GONE = 45000, STEP = 120000, NUDGE = 20000, HALF = 432e5, PILE
 export const SAYS = ['Nice one', 'Ouch', 'Pay up', 'Deal?', 'No chance', 'Your turn!', 'Lucky!', 'Good game', 'Laughing', 'Crying', 'Angry', 'Cool', 'Fire', 'Watching', 'Hmm', 'Out cold', 'Money', 'Party', 'Thumbs up', 'Thumbs down', 'Love', 'Poop'], FACES = 8 // up to FACES a sentence, after that a face alone. The pictures are in says.js, in the same order. Versions before 12 know only the first six
 
 export const LETTER = 200 // how long a letter may be
+export const LINE = 120, TALK = 40 // how long one line in the chat may be, and how many the table keeps
 const FP = /^[\w-]{43}$/ // a phone's fingerprint
 // The word "nightopoly" here and in rtc.js is the game's old name. It stays, or phones would lose their wins and the phones they know.
 // Who a friend is from one game to the next, for counting wins: made from their phone's own key, which itself is never shown to anybody
 const tag = k => { let a = 0xdeadbeef, b = 0x41c6ce57; for (const c of 'nightopoly' + k) { const n = c.charCodeAt(0); a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677) } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36) }
 export class Room {
   constructor(io, data, seed) { this.io = io; if (data) data = { ...data, S: G.upgrade(data.S) }; if (data && data.S.v !== G.PROTO) data = null; // a game from version 12 or before moves to the bigger board
-    this.S = data ? data.S : G.create(seed); this.keys = data ? data.keys : {}; this.nid = data ? data.nid : 1; this.subs = data && data.subs || {}; this.pinged = data && data.pinged || {}; this.post = data && data.post || []; this.fps = data && data.fps || {}; this.S.notices ||= [] }
-  data() { return { S: this.S, keys: this.keys, nid: this.nid, subs: this.subs, pinged: this.pinged, post: this.post, fps: this.fps } }
+    this.S = data ? data.S : G.create(seed); this.keys = data ? data.keys : {}; this.nid = data ? data.nid : 1; this.subs = data && data.subs || {}; this.pinged = data && data.pinged || {}; this.post = data && data.post || []; this.fps = data && data.fps || {}; this.talk = data && data.talk || []; this.S.notices ||= [] }
+  data() { return { S: this.S, keys: this.keys, nid: this.nid, subs: this.subs, pinged: this.pinged, post: this.post, fps: this.fps, talk: this.talk } }
   // Mail (the owner: "add a mail feature where you can send a message to another player"). Letters never go into S, which everybody gets: they are kept here, and each phone is only ever sent the ones its own player wrote or received
   letters(pid) { return pid ? this.post.filter(l => l.f === pid || l.t === pid) : [] }
   burn(pid) { this.post = this.post.filter(l => l.f !== pid && l.t !== pid); delete this.fps[pid] } // the seat goes to somebody else, and they have no business reading them
   // Phones that have sat at one table know each other afterwards (by the fingerprint in rtc.js), so that next time, somewhere without internet, one scan is enough
   meet() { for (const o of this.io.conns()) if (o.faces > 2 && o.id) { const L = this.S.players.filter(p => p.id !== o.id && this.fps[p.id]).map(p => [p.name, this.fps[p.id]]); if (L.length) o.send({ t: 'crew', L }) } }
   deliver(c, id) { if (c.id) c.send({ t: 'post', L: this.letters(c.id), ...(id ? { new: id } : {}) }) }
+  // The chat (the owner: "add a game chat besides the public notice"): everybody at the table reads it, and it costs nothing. Kept here and not in S, or every move would send the whole of it again
+  chat(c) { if (c.faces > 3) c.send({ t: 'talk', L: this.talk }) }
   here(pid) { return this.io.conns().some(c => c.id === pid) }
   packet(pid, now, knows = G.TOKENS) { // a phone that hasn't updated yet knows fewer pieces: it is shown one it has
     const s = G.view(this.S, pid), used = new Set(s.players.map(p => p.tk)), other = tk => { for (let i = 0; i < knows; i++) { const k = ((tk > 29 ? tk - 22 : tk) + i) % knows; /* for a black chessman, the white one */ if (!used.has(k)) { used.add(k); return k } } return tk % knows }
@@ -33,7 +36,7 @@ export class Room {
     if (m.t === 'hi') {
       if (m.v !== G.PROTO) return c.send({ t: 'old', newer: m.v < G.PROTO })
       const key = String(m.k || '').slice(0, 40); if (key.length < 8) return
-      let pid = this.keys[key]; c.hi = m.p > 8 ? m.p | 0 : 8; c.key = key; c.faces = m.f | 0; c.fp = FP.test(m.c) ? m.c : null // faces: 1 knows all the faces, 2 and mail (version 27), 3 and who it has met (version 29)
+      let pid = this.keys[key]; c.hi = m.p > 8 ? m.p | 0 : 8; c.key = key; c.faces = m.f | 0; c.fp = FP.test(m.c) ? m.c : null // faces: 1 knows all the faces, 2 and mail (version 27), 3 and who it has met (version 29), 4 and the chat (version 44)
       if (pid && !G.P(S, pid)) pid = null
       if (!pid && S.phase === 'lobby') {
         const id = 'p' + this.nid, e = G.addPlayer(S, id, m.name, false, m.w)
@@ -41,7 +44,7 @@ export class Room {
       }
       if (pid) { const p = G.P(S, pid), back = S.phase === 'play' && p.was && !p.out; this.seat(c, pid); if (back) this.note(`${p.name} is back and plays on.`, pid) }
       else { c.setId(null); c.send({ ...this.packet(null, now, c.hi), seats: true }) }
-      this.all(now); this.deliver(c); return this.meet()
+      this.all(now); this.deliver(c); this.chat(c); return this.meet()
     }
     if (!c.hi) return
     if (m.t === 'me') { c.fp = FP.test(m.c) ? m.c : null; if (c.id && c.fp && this.fps[c.id] !== c.fp) { this.fps[c.id] = c.fp; this.io.save(this.data()); this.meet() } return } // it had to make its certificate first
@@ -55,7 +58,7 @@ export class Room {
         if (!p.away) return no(`${p.name} is playing right now.`); if (m.me !== true) return no(`${p.name} is only away. That seat is kept for them.`)
         this.keys[c.key] = p.id; this.seat(c, p.id)
       }
-      this.all(now); this.deliver(c); return this.meet()
+      this.all(now); this.deliver(c); this.chat(c); return this.meet()
     }
     if (!c.id) return
     if (m.t === 'away') { const p = G.P(S, c.id); if (!p || p.min) return; p.min = true; p.away = now; return this.all(now) } // switched to another app, or locked the phone
@@ -72,6 +75,13 @@ export class Room {
       const L = this.post, l = { id: L.length ? L[L.length - 1].id + 1 : 1, f: p.id, t: o.id, x, r: S.round, at: now }, both = [p.id, o.id], pile = L.filter(q => both.includes(q.f) && both.includes(q.t)); if (pile.length >= PILE) L.splice(L.indexOf(pile[0]), 1); L.push(l); this.io.save(this.data())
       const at = this.io.conns().filter(q => q.hi && both.includes(q.id)); for (const q of at) this.deliver(q, l.id); if (at.some(q => q.id === o.id && !(q.faces > 1))) c.send({ t: 'note', x: `${o.name}\u2019s game needs an update before it can show mail. Your letter waits until then.` })
       if (o.away && this.subs[o.id] && this.io.push) this.io.push(this.subs[o.id], { t: `Mail from ${p.name}`, b: x }, () => { delete this.subs[o.id]; delete o.bell }); return
+    }
+    if (m.t === 'talk') { // a line in the chat, for everybody
+      const p = G.P(S, c.id), x = G.plain(m.x, LINE), no = x => c.send({ t: 'err', x }); if (S.phase === 'lobby' || !p) return no('The chat opens when the game starts.'); if (!x) return no('Write something first.'); if (now - (c.talked || 0) < 600) return no('One at a time. Try that again.'); c.talked = now
+      const L = this.talk, l = { id: L.length ? L[L.length - 1].id + 1 : 1, w: p.id, n: p.name, x, at: now }, all = this.io.conns().filter(q => q.hi), old = all.filter(q => q.id && q.id !== p.id && !(q.faces > 3)).map(q => G.P(S, q.id).name); L.push(l); if (L.length > TALK) L.shift(); this.io.save(this.data())
+      for (const q of all) if (q.faces > 3) q.send({ t: 'line', l }); if (old.length && !c.told) { c.told = true; c.send({ t: 'note', x: `${old.join(' and ')} can\u2019t see the chat until their game updates.` }) }
+      if (this.io.push) for (const o of S.players) if (o !== p && !o.bot && o.away && this.subs[o.id] && G.waiting(S) !== o.id) { const key = 'talk' + o.away, P = this.pinged[o.id] ||= []; if (P.includes(key)) continue; P.push(key); if (P.length > 12) P.shift(); this.io.push(this.subs[o.id], { t: `${p.name} in the chat`, b: x }, () => { delete this.subs[o.id]; delete o.bell }) } // once for as long as they're away, and never in place of "it's your turn"
+      return
     }
     if (m.t === 'seen') { let n = 0; for (const l of this.post) if (l.t === c.id && l.f === m.f && !l.s) l.s = n = 1; if (n) this.io.save(this.data()); return } // opened
     if (m.t === 'leave') { const pid = c.id; c.setId(null); this.left(pid, now); c.close(); return this.all(now) }
